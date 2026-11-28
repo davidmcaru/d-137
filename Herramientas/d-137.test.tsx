@@ -6,15 +6,18 @@
 import { expect, mock, test } from 'claude-code/testing'
 
 import { leeAjustes } from './hooks/ajustes'
-import { gastadoDesde, horasDe, porSesion, ventanaSemana } from './hooks/calculos'
-import { dolares, letra, millones } from './hooks/comun'
+import { apunta, detalleHora, diasDeFila, gastadoDesde, horasDe, porSesion, semanaDiaADia, siguienteVentana, ventanaSemana } from './hooks/calculos'
+import { delPeriodo, desdeValido, desplaza, juntaEntregas, VENTANA, visibles } from './hooks/entregado'
+import { nombreHerramienta } from './hooks/register'
+import { dolares, esEsta, letra, millones } from './hooks/comun'
 import { cabezaDe, marty, spriteDe } from './hooks/dibujos'
 import { esperaA, nombreTag, restoDe, rotuloDe, TAGS } from './hooks/fichas'
 import { CIERRE, PENDIENTES } from './hooks/doc'
 import { idsEnDiscoGuardados, menosUsado, repartoDe } from './hooks/reparto'
 import { esteMes, historicoDe, mesesDe, totalesDe } from './hooks/historico'
 import { informeHtml } from './hooks/informe'
-import { analiza, anterioresDe, rutasDe } from './hooks/sesion'
+import { semanaSvg } from './hooks/graficas'
+import { analiza, anterioresDe, entregaDe, rutasDe } from './hooks/sesion'
 import { tokensDe, usoDe } from './hooks/tokens'
 
 const CASA = 'C:/Users/prueba/.claude'
@@ -529,9 +532,10 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   // (pulsar su filtro lo quita: lo de después lo quiere todo)
   await ui.press({ key: 't-agente' })
   await ui.press({ key: 'tab-marty' })
-  // «Limpiar» vacía lo entregado
-  await ui.press({ key: 'ent-limpiar' })
-  expect(await textos()).not.toMatch(/Entregado/)
+  // lo entregado, con sus periodos arriba (28-nov): nada se borra; con «Hoy», lo de hoy
+  await ui.press({ key: 'ent-per-hoy' })
+  await tiene(/Entregado/, /portada\.html/)
+  await ui.press({ key: 'ent-per-todo' })
   // el Marty de la ficha, que espera una decisión («?»), lleva a sus preguntas en Decisión
   await ui.press({ key: 'ficha-ir-p' })
   await tiene(/Paloma mensajera/, /Paso la portada a las demás páginas/)
@@ -642,11 +646,13 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   await vuelca('genio-acabados')
 
   await ui.press({ key: 'tab-portales' })
-  await tiene(/Cuota y día/, /de la semana/, /Por sesión/, /Cuándo lo usas/, /El día/)
+  await tiene(/Cuota y día/, /de la semana/, /Por sesión/, /Cuándo lo usas/, /Lo hecho/)
   await vuelca('portales')
-  // Cuándo lo usas, sin celdas partidas: con «Esta semana», la media de esta semana y hoy, lo de hoy (28-oct)
+  // Cuándo lo usas, sin celdas partidas, con lo de cada día al final y sus tres modos: año, mes y semana (28-nov); sin
+  // texto debajo, solo la escala de menos a más
   const dibujado = async () => JSON.stringify(await ui.drawn())
-  expect(await dibujado()).toContain('Media de esta semana; hoy, lo de hoy')
+  await tiene(/Año/, /Mes/, /el día/, /menos/, /más/)
+  expect(await dibujado()).not.toContain('Media de esta semana')
   expect(await dibujado()).not.toContain('Izq.')
   await ui.press({ key: 'pl-ficha' })
   await ui.press({ key: 'pl-porSesion' })
@@ -660,12 +666,40 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   await ui.press({ key: 'ps-unidad' })
   await tiene(/Sem\. 37 %/)
   await ui.press({ key: 'pl-cuando' })
-  expect(await dibujado()).toContain('Cada día de esta semana')
-  await ui.press({ key: 'cu-media' })
-  expect(await dibujado()).toContain('Media de 4 semanas; hoy, lo de hoy')
+  // una casilla pulsada (la de hoy, lunes, a las 15): su tarjeta, con la hora y el día en los tres modos
+  await ui.post({ mapa: 'lun', x: 31, columnas: 48 }, { in: 'cu-z-lun' })
+  await reloj.settle()
+  await tiene(/Lunes · 15:00–16:00/, /Lunes, a las 15/)
+  // sin equis (28-nov: «se debería cerrar al clicar fuera, no al darle a la x»)
+  expect(await dibujado()).not.toContain('cu-det-x')
+  // los modos la dejan (con «Mes», todas las filas tienen casillas)
+  await ui.press({ key: 'cu-mes' })
+  await tiene(/Lunes · 15:00–16:00/)
+  // otra casilla la cambia por la suya, sin cerrarla antes («permitirte clicar otro… cambiando un panel por el del otro»)
+  await ui.post({ mapa: 'mar', x: 20, columnas: 48 }, { in: 'cu-z-mar' })
+  await reloj.settle()
+  await tiene(/Martes · 10:00–11:00/)
+  expect(await dibujado()).not.toContain('Lunes · 15:00')
+  // pulsar fuera de las casillas (el nombre de una fila) la quita
+  await ui.pointer({ type: 'down', x: 2, y: 0, button: 'left', in: 'cu-fx-lun-t' })
+  await ui.pointer({ type: 'up', x: 2, y: 0, button: 'left', in: 'cu-fx-lun-t' })
+  expect(await dibujado()).not.toContain('Martes · 10:00')
+  // y cualquier otra cosa del panel, también
+  await ui.post({ mapa: 'lun', x: 31, columnas: 48 }, { in: 'cu-z-lun' })
+  await reloj.settle()
+  await tiene(/Lunes · 15:00–16:00/)
+  await ui.press({ key: 'ps-unidad' })
+  expect(await dibujado()).not.toContain('Lunes · 15:00')
+  await ui.press({ key: 'ps-unidad' })
+  await ui.press({ key: 'ps-unidad' })
   await ui.press({ key: 'dia-todas' })
   await ui.press({ key: 'pl-dia' })
   await tiene(/La semana, día a día/, /semana y hoy/, /Vista semanal/)
+  // la media de la semana día a día: la del mes, por defecto, la del trimestre o la del año (28-nov)
+  await tiene(/tu media de ese día, del último mes/)
+  await ui.press({ key: 'sem-trimestre' })
+  await tiene(/tu media de ese día, del último trimestre/)
+  await ui.press({ key: 'sem-mes' })
   await vuelca('portales-abierto')
   await ui.unmount()
 
@@ -913,22 +947,29 @@ test('La cabeza de cada personaje y las filas de «Cuándo lo usas»', async () 
   const domingo = Array.from({ length: 24 }, (_, h) => (h >= 10 && h <= 20 ? 0.7 : 0))
   const g = { dias: {}, horas: { '2026-10-26': hoy, '2026-10-25': domingo } }
   const ceros = Array.from({ length: 24 }, () => 0)
-  // Esta semana, plegada: entre semana, la media de esta semana (solo el lunes); el finde aún no ha llegado; hoy, lo de hoy
-  expect(horasDe(g, AHORA, false, false).map(f => [f.nombre, f.valores])).toEqual([['Entre semana', hoy], ['Finde', null], ['Hoy', hoy]])
-  // Media, plegada: la de las cuatro semanas de antes (entre semana, sin nada; el finde, el domingo); hoy, lo de hoy
-  expect(horasDe(g, AHORA, false, true).map(f => [f.nombre, f.valores])).toEqual([['Entre semana', ceros], ['Finde', domingo], ['Hoy', hoy]])
-  // Esta semana, desplegada: cada día de esta semana; los que no han llegado, sin nada
-  const semana = horasDe(g, AHORA, true, false)
+  // La semana, plegada: entre semana («Semana», 28-nov), la media de esta semana (solo el lunes); el finde aún no ha
+  // llegado; hoy, lo de hoy
+  expect(horasDe(g, AHORA, false, 'semana').map(f => [f.nombre, f.valores])).toEqual([['Semana', hoy], ['Finde', null], ['Hoy', hoy]])
+  // El mes, plegado: la de las cuatro semanas de antes (entre semana, sin nada; el finde, el domingo: el sábado 24, antes
+  // del primer día con algo, no cuenta); hoy, también la media, la de los lunes de antes (sin nada; 28-nov)
+  expect(horasDe(g, AHORA, false, 'mes').map(f => [f.nombre, f.valores])).toEqual([['Semana', ceros], ['Finde', domingo], ['Hoy', ceros]])
+  // La semana, desplegada: cada día de esta semana; los que no han llegado, sin nada
+  const semana = horasDe(g, AHORA, true, 'semana')
   expect(semana.map(f => f.nombre)).toEqual(['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'])
   expect(semana.map(f => f.valores)).toEqual([hoy, null, null, null, null, null, null])
   expect(semana.map(f => !!f.fuerte)).toEqual([true, false, false, false, false, false, false])
-  // Media, desplegada: la de cada día de la semana en las cuatro de antes; el de hoy, lo de hoy
-  expect(horasDe(g, AHORA, true, true).map(f => f.valores)).toEqual([hoy, ceros, ceros, ceros, ceros, ceros, domingo])
+  // El mes, desplegado: la de cada día de la semana en las cuatro de antes, también la de hoy (28-nov: «año y mes no
+  // cambian en el día actual»), que sigue en negrita
+  const mes = horasDe(g, AHORA, true, 'mes')
+  expect(mes.map(f => f.valores)).toEqual([ceros, ceros, ceros, ceros, ceros, ceros, domingo])
+  expect(mes.map(f => !!f.fuerte)).toEqual([true, false, false, false, false, false, false])
+  // y el año, lo mismo con las 52 de antes (aquí, con un solo domingo, igual)
+  expect(horasDe(g, AHORA, true, 'ano').map(f => f.valores)).toEqual([ceros, ceros, ceros, ceros, ceros, ceros, domingo])
   // El martes a las 10:30, la media de esta semana: a las 9, la del lunes y la del martes; a las 15, solo la del lunes,
   // que las 15 del martes aún no han llegado
   const martes = Array.from({ length: 24 }, (_, h) => (h >= 9 && h <= 10 ? 0.4 : 0))
   const g2 = { dias: {}, horas: { '2026-10-26': hoy, '2026-10-27': martes } }
-  const entre = horasDe(g2, new Date(2026, 9, 27, 10, 30, 0).getTime(), false, false)[0]?.valores ?? []
+  const entre = horasDe(g2, new Date(2026, 9, 27, 10, 30, 0).getTime(), false, 'semana')[0]?.valores ?? []
   expect([entre[9], entre[15]]).toEqual([0.5, 0.6])
 })
 
@@ -1393,4 +1434,274 @@ test('Sin la app, lo que hay en el disco vale unos minutos', async () => {
   disco.add('cli-d')
   expect((await idsEnDiscoGuardados($f, CASA, [a('cli-a'), a('cli-b'), a('cli-c'), d], 'cli-a', 155_000)).has('cli-d')).toBe(true)
   expect((await idsEnDiscoGuardados($f, CASA, [a('cli-a'), a('cli-b'), a('cli-c')], 'cli-a', 90_000 + 5 * 60_000 + 1)).has('cli-b')).toBe(false)
+})
+
+// Lo nuevo del 28-nov: las herramientas en palabras, la cuota con lecturas de dos ventanas, las medias (los días sin
+// nada cuentan como cero; los apartados, no), una fila por sesión de la app, lo entregado (también de las transcripciones)
+// y la casilla pulsada de «Cuándo lo usas»
+test('Lo nuevo del 28-nov: herramientas, cuota, medias, una fila por sesión, lo entregado y la casilla', async () => {
+  // las herramientas, en palabras (salía «Ahora: _session_mgmt__set_session_title»)
+  expect(nombreHerramienta('mcp__ccd_session_mgmt__set_session_title')).toBe('Poner nombre a la sesión')
+  expect(nombreHerramienta('mcp__otro_servidor__hacer_algo')).toBe('Hacer algo')
+  expect(nombreHerramienta('ToolSearch')).toBe('Cargar herramientas')
+  expect(nombreHerramienta('NuevaHerramienta')).toBe('NuevaHerramienta')
+  // la cuota: otra ventana que no es la de la semana siguiente (la de otra cuenta, o la misma con otra hora) no apunta nada
+  // (así salía casi la mitad de la semana en una hora). La de la semana siguiente, sí es una renovación
+  const t = (d: number, h: number) => new Date(2026, 10, d, h, 10).getTime()
+  const g0 = { dias: {}, horas: {}, ultimo: { pct: 26, cuando: 0, resetsAt: '2026-11-18T03:00:00.000Z' } }
+  const g1 = apunta(g0, 46, '2026-11-18T09:00:00.000Z', t(11, 23))
+  expect(g1.horas['2026-11-11']).toBeUndefined()
+  expect(g1.dias['2026-11-11']).toEqual({ ini: 46, fin: 46, antes: 0 })
+  const g2 = apunta(g1, 47, '2026-11-18T09:00:00.000Z', t(11, 23))
+  expect(g2.horas['2026-11-11']?.[23]).toBe(1)
+  expect(siguienteVentana('2026-11-18T03:00:00.000Z', '2026-11-25T03:00:00.000Z')).toBe(true)
+  expect(siguienteVentana('2026-11-18T03:00:00.000Z', '2026-12-02T03:00:00.000Z')).toBe(true)
+  expect(siguienteVentana('2026-11-18T03:00:00.000Z', '2026-11-18T09:00:00.000Z')).toBe(false)
+  const g3 = apunta(g2, 5, '2026-11-25T09:00:00.000Z', t(18, 11))
+  expect(g3.dias['2026-11-18']).toEqual({ ini: 0, fin: 5, antes: 0 })
+  // los días apartados se quedan al apuntar
+  expect(apunta({ ...g2, fuera: ['2026-11-11'] }, 48, '2026-11-18T09:00:00.000Z', t(11, 23)).fuera).toEqual(['2026-11-11'])
+  // una lectura de una ventana que ya acabó, o de una más vieja mientras la nueva sigue llegando, no vale (la revisión del
+  // 28-nov: tras volver a la vieja, la vuelta a la nueva contaba todo su % como gastado en esa hora)
+  expect(apunta(g3, 90, '2026-11-18T09:00:00.000Z', t(18, 12))).toBe(g3)
+  expect(apunta(g3, 7, '2026-11-25T03:00:00.000Z', t(18, 12))).toBe(g3)
+  // si la nueva deja de llegar seis horas, se sigue con la que llega, sin apuntar nada
+  const g4 = apunta(g3, 7, '2026-11-25T03:00:00.000Z', t(18, 18))
+  expect(g4.ultimo?.resetsAt).toBe('2026-11-25T03:00:00.000Z')
+  expect(g4.horas['2026-11-18']?.[18] ?? 0).toBe(0)
+
+  // las medias: los días sin nada, desde el primero con algo, cuentan como cero; los apartados, no cuentan (hoy, jueves 26)
+  const AHORA = new Date(2026, 10, 26, 12, 0, 0).getTime()
+  const una = (h: number, v: number) => Array.from({ length: 24 }, (_, i) => (i === h ? v : 0))
+  const horas = { '2026-11-11': una(23, 46), '2026-11-04': una(23, 2), '2026-10-28': una(23, 0) }
+  const conTodo = horasDe({ dias: {}, horas }, AHORA, true, 'mes')
+  const mie = (f: { id: string; valores: number[] | null }[]) => f.find(x => x.id === 'mié')?.valores?.[23]
+  // los miércoles de las cuatro semanas de antes: 25 y 18 (sin nada), 11 y 4
+  expect(mie(conTodo)).toBe(12)
+  expect(mie(horasDe({ dias: {}, horas, fuera: ['2026-11-11'] }, AHORA, true, 'mes'))).toBe(2 / 3)
+  // junto a la medianoche de un cambio de hora, ni se salta un día ni se repite otro (la revisión del 28-nov)
+  for (const cuando of [new Date(2027, 2, 29, 0, 30).getTime(), new Date(2026, 9, 28, 23, 30).getTime()]) {
+    const d = diasDeFila('dom', cuando)
+    expect([d.mes.length, new Set(d.mes).size, d.ano.length, new Set(d.ano).size]).toEqual([4, 4, 52, 52])
+  }
+  expect(diasDeFila('dom', new Date(2027, 2, 29, 0, 30).getTime()).mes[0]).toBe('2027-03-28')
+
+  // la casilla pulsada: lo de esa hora y lo del día entero, en los tres modos. El miércoles a las 11: esta semana, el 25;
+  // el mes, los cuatro de antes; el año, los cinco desde el primero con algo (el 28-oct)
+  const gH = { dias: {}, horas: { ...horas, '2026-11-25': una(11, 3), '2026-11-26': una(9, 1) } }
+  const x = detalleHora(gH, AHORA, 'mié', 11)
+  expect(x.hora).toEqual({ ano: 3 / 5, mes: 3 / 4, semana: 3 })
+  expect(x.dia.semana).toBe(3)
+  expect(x.dia.mes).toBe(3 / 4 + 48 / 4)
+  // de hoy, una hora que ya ha pasado sí; una que aún no ha llegado, nada
+  expect(detalleHora(gH, AHORA, 'hoy', 9).hora.semana).toBe(1)
+  expect(detalleHora(gH, AHORA, 'hoy', 18).hora.semana).toBe(null)
+  // una fila sin nada en ese modo: null, no cero
+  expect(detalleHora({ dias: {}, horas: { '2026-11-26': una(9, 1) } }, AHORA, 'mié', 11).dia).toEqual({ ano: null, mes: null, semana: null })
+
+  // la sesión de este panel, en cian en todas las pestañas: por su id o por la clave de su sesión de la app (28-nov)
+  const yo = { yo: { id: 'a2' }, claves: { a1: 'local_a', a2: 'local_a' } } as any
+  expect([esEsta(yo, 'a2'), esEsta(yo, 'a1'), esEsta(yo, 'b1'), esEsta({ yo: null } as any, 'a2')]).toEqual([true, true, false, false])
+  // una fila por sesión de la app: los registros de los ids con que se ha abierto, juntos por su clave
+  const reg = (id: string, rotulo: string, usd: number) => ({ id, tag: 'M-01', rotulo, nombre: rotulo, dias: { '2026-11-25': { usd, hechos: [] } } } as any)
+  const filas = porSesion([reg('a1', 'Web-03', 1), reg('a2', 'Web-03', 2), reg('b1', 'Web-03', 4)], [], new Date(2026, 10, 23).getTime(), AHORA, { a1: 'local_a', a2: 'local_a' })
+  expect(filas.map(f => [f.rotulo, f.usdSemana])).toEqual([['Web-03', 4], ['Web-03', 3]])
+
+  // lo entregado: cada archivo una vez, con su última vez; sin lo del temporal que no se manda ni las transcripciones
+  expect(entregaDe('C:\\x\\scratchpad\\a.png', 'creado')).toBe(null)
+  expect(entregaDe('C:\\x\\scratchpad\\a.png', 'enviado')).toBe('C:\\x\\scratchpad\\a.png')
+  expect(entregaDe('C:\\Users\\a\\.claude\\projects\\p\\s.jsonl', 'chat')).toBe(null)
+  expect(entregaDe('D:\\carpeta', 'chat')).toBe(null)
+  expect(entregaDe('pagina.html', 'creado', 'D:\\Web')).toBe('D:\\Web\\pagina.html')
+  const j = juntaEntregas([{ ruta: 'D:\\A.md', tipo: 'creado', cuando: 1 }], [{ ruta: 'd:/a.md', tipo: 'enviado', cuando: 5 }, { ruta: 'D:\\B.md', tipo: 'chat', cuando: 3 }])
+  expect(j.map(e => [e.ruta, e.tipo, e.cuando])).toEqual([['D:\\B.md', 'chat', 3], ['d:/a.md', 'enviado', 5]])
+  expect(visibles(j, 4).map(e => e.ruta)).toEqual(['d:/a.md'])
+  // y de la transcripción: lo que escribe, lo que manda y lo que da en el chat para abrir con «Run»
+  const ln = (min: number, content: unknown) => JSON.stringify({ type: 'assistant', uuid: `u${min}`, timestamp: new Date(AHORA + min * 60000).toISOString(), cwd: 'D:\\Web', message: { id: `m${min}`, content } })
+  const tr = [
+    ln(1, [{ type: 'tool_use', id: 'w', name: 'Write', input: { file_path: 'index.html', content: 'x' } }]),
+    ln(2, [{ type: 'tool_use', id: 's', name: 'SendUserFile', input: { files: ['C:\\tmp\\scratchpad\\captura.png'] } }]),
+    ln(3, [{ type: 'text', text: 'Ábrelo:\n```bash\nexplorer.exe "D:\\Web\\tablero.cmd"\n```' }]),
+    // un Write que falló no cuenta
+    ln(4, [{ type: 'tool_use', id: 'w2', name: 'Write', input: { file_path: 'roto.html', content: 'x' } }]),
+    JSON.stringify({ type: 'user', uuid: 'r4', timestamp: new Date(AHORA + 270000).toISOString(), cwd: 'D:\\Web',
+      message: { content: [{ type: 'tool_result', tool_use_id: 'w2', is_error: true, content: 'No se pudo' }] } }),
+  ].join('\n')
+  expect(analiza([{ texto: tr, principal: true }]).entregas.map(e => [e.ruta, e.tipo])).toEqual([
+    ['D:\\Web\\index.html', 'creado'], ['C:\\tmp\\scratchpad\\captura.png', 'enviado'], ['D:\\Web\\tablero.cmd', 'chat']])
+})
+
+// La lista desplegada de «Entregado», con su propio scroll (28-nov: «siempre visibles 5, 6 u 8… y anclado el
+// pie»): ocho a la vista; la rueda encima la mueve, y en sus bordes mueve el panel
+test('Lo entregado, con su scroll, y la semana de la cuota, con lunes y martes por venir', async () => {
+  expect(VENTANA).toBe(8)
+  // con 12: de 0 a 4
+  expect([desplaza(0, 1, 12), desplaza(0, 3, 12), desplaza(3, 5, 12), desplaza(4, 1, 12), desplaza(0, -1, 12)]).toEqual([1, 3, 4, null, null])
+  expect([desplaza(4, -2, 12), desplaza(2, 0, 12), desplaza(0, 1, 8)]).toEqual([2, null, null])
+  // un desde que ya no vale (la lista se acortó): al último sitio que vale
+  expect([desdeValido(9, 12), desdeValido(-3, 12), desdeValido(2, 5)]).toEqual([4, 0, 0])
+  // los periodos: hoy, desde las 0:00; la semana, desde el lunes; todo
+  const AHORA = new Date(2026, 10, 28, 12, 0, 0).getTime()
+  const l = [{ ruta: 'a', tipo: 'creado', cuando: new Date(2026, 10, 28, 9).getTime() }, { ruta: 'b', tipo: 'creado', cuando: new Date(2026, 10, 24, 9).getTime() },
+    { ruta: 'c', tipo: 'creado', cuando: new Date(2026, 10, 20, 9).getTime() }] as any
+  expect(['hoy', 'semana', 'todo'].map(p => delPeriodo(l, p, AHORA).map(x => x.ruta).join(''))).toEqual(['a', 'ab', 'abc'])
+
+  // La semana día a día: los siete días de la semana de la cuota, de lunes a domingo (28-nov: «lo que debería gastar
+  // lunes y martes para acabar el miércoles al 100 %»): hoy, sábado 28, con el 50 % gastado y la renovación el miércoles 2
+  const cuota = { semana: { pct: 50, resetsAt: '2026-12-02T03:00:00.000Z' } } as any
+  const s = semanaDiaADia({ dias: {}, horas: {} } as any, cuota, AHORA)
+  expect(s.map(d => d.dia)).toEqual(['2026-11-30', '2026-12-01', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29'])
+  expect(s.map(d => d.nombre)).toEqual(['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'])
+  // lo que tocaría, lo que queda entre los tres días que quedan: el domingo, el lunes y el martes
+  expect(s.map(d => (d.toca === null ? null : Math.round(d.toca * 10) / 10))).toEqual([16.7, 16.7, null, null, null, null, 16.7])
+  // la raya de «se renueva», antes del miércoles; hoy, el sábado
+  expect(s.map(d => d.renueva)).toEqual([false, false, true, false, false, false, false])
+  expect(s.findIndex(d => d.hoy)).toBe(5)
+  // la media, con su cifra en el color de su raya (28-nov: «ponla con números encima o debajo… el mismo color de la
+  // línea»): encima de la raya; si ahí choca con la cifra de la barra, debajo
+  const dia = (valor: number | null, media: number, toca: number | null = null) =>
+    ({ dia: 'x', nombre: 'lun', valor, media, toca, hoy: false, renueva: false })
+  const svg = semanaSvg([dia(10, 20), dia(20, 19.5), dia(null, 5, 12)], 300)
+  const rayas = [...svg.matchAll(/<rect x="[^"]+" y="([\d.]+)" width="[^"]+" height="2" fill="#e2b93b"\/>/g)].map(m => Number(m[1]) + 1)
+  const cifras = [...svg.matchAll(/<text x="[^"]+" y="([\d.]+)"[^>]*fill="#e2b93b"[^>]*>([\d,]+)<\/text>/g)].map(m => [m[2], Number(m[1])] as const)
+  expect(cifras.map(c => c[0])).toEqual(['20,0', '19,5', '5,0'])
+  expect(cifras.map((c, i) => (c[1] < (rayas[i] ?? 0) ? 'encima' : 'debajo'))).toEqual(['encima', 'debajo', 'encima'])
+  // si la raya pasaría por la cifra de la barra (la media es algo mayor), la mayor arriba: la de la media, encima de la raya, y
+  // la de la barra, debajo (28-nov: «que quede el que tiene mayor número arriba»)
+  const otro = semanaSvg([dia(null, 22, 19.3), dia(5, 1)], 300)
+  const raya = Number(/<rect x="[^"]+" y="([\d.]+)" width="[^"]+" height="2" fill="#e2b93b"\/>/.exec(otro)?.[1]) + 1
+  const verde = Number(/<text x="[^"]+" y="([\d.]+)"[^>]*fill="#57c27a"[^>]*>19,3</.exec(otro)?.[1])
+  const amarilla = Number(/<text x="[^"]+" y="([\d.]+)"[^>]*fill="#e2b93b"[^>]*>22,0</.exec(otro)?.[1])
+  expect([verde > raya + 2, amarilla < raya - 2]).toEqual([true, true])
+  // la media de cada día, la de ese día en las 4, 13 o 52 semanas de antes (28-nov: «mes, trimestre y año»): los días
+  // sin nada desde el primero apuntado, como cero; los apartados, no cuentan. Los lunes de antes del 30: 23 (10), 16 (nada),
+  // 9 (6) y 2 (20); y, en el trimestre, también el 26-oct (4), el primero apuntado
+  const gm = { dias: { '2026-11-23': { ini: 0, fin: 10 }, '2026-11-09': { ini: 0, fin: 6 }, '2026-11-02': { ini: 0, fin: 20 },
+    '2026-10-26': { ini: 0, fin: 4 } }, horas: {} } as any
+  const lunes = (n: number, gg = gm) => semanaDiaADia(gg, cuota, AHORA, n)[0]?.media
+  expect([lunes(4), lunes(13), lunes(52), lunes(4, { ...gm, fuera: ['2026-11-02'] })]).toEqual([9, 8, 8, 16 / 3])
+})
+
+// Tras /clear la sesión sigue, con otra conversación y otro id, y sin session.start: el latido, en cuanto ve el id nuevo,
+// cierra la ficha de antes y abre la del nuevo, con el mismo personaje, el mismo nombre y el mismo enlace, también si la
+// app aún no ha apuntado el id nuevo. Lo entregado sigue, guardado por la clave de la sesión. Y una cuota.json que no se
+// puede leer no se escribe encima
+test('Tras /clear la sesión sigue en los paneles y lo entregado se guarda', async ($, on) => {
+  const reloj = mock.clock(on, { now: AHORA })
+  mock.env(on, { USERPROFILE: 'C:\\Users\\prueba' })
+  const fs = new Map<string, { text: string; mtimeMs: number }>()
+  const pon = (ruta: string, valor: unknown) => fs.set(ruta, { text: JSON.stringify(valor), mtimeMs: reloj.now() })
+  on('fs.list', (_: any, e: any) => {
+    const dir = norma(e.path).toLowerCase()
+    const out: unknown[] = []
+    const dirs = new Set<string>()
+    for (const [k, v] of fs) {
+      if (!k.toLowerCase().startsWith(`${dir}/`)) continue
+      const resto = k.slice(dir.length + 1)
+      if (resto.includes('/')) dirs.add(resto.split('/')[0] as string)
+      else out.push({ name: resto, kind: 'file', size: v.text.length, mtimeMs: v.mtimeMs, isLink: false })
+    }
+    for (const d of dirs) out.push({ name: d, kind: 'dir', size: 0, mtimeMs: 0, isLink: false })
+    return { value: out }
+  })
+  on('fs.stat', (_: any, e: any) => {
+    const r = norma(e.path).toLowerCase()
+    const f = [...fs].find(([k]) => k.toLowerCase() === r)?.[1]
+    if (f) return { value: { kind: 'file', size: f.text.length, mtimeMs: f.mtimeMs, isLink: false } }
+    throw new Error(`ENOENT ${r}`)
+  })
+  on('fs.read', (_: any, e: any) => {
+    const f = fs.get(norma(e.path))
+    if (!f) throw new Error(`ENOENT ${norma(e.path)}`)
+    return { value: f.text }
+  })
+  on('fs.write', (_: any, e: any) => {
+    fs.set(norma(e.path), { text: e.text, mtimeMs: reloj.now() })
+    return { value: undefined }
+  })
+  let id = 'antes-1'
+  on('session.id', () => ({ value: id }))
+  on('session.root', () => ({ value: 'C:\\Proyectos\\mi-web' }))
+  on('session.cwd', () => ({ value: 'C:\\Proyectos\\mi-web' }) as any)
+  // con la cuota de la semana: la sesión, que es la única, la lleva
+  on('session.usage', () => ({ value: { startedAt: AHORA, context: {}, cost: { usd: 0 }, rateLimits: [
+    { kind: 'seven_day', percentUsed: 10, resetsAt: new Date(AHORA + 3 * 86400000).toISOString() }] } }) as any)
+  on('agent.list', () => ({ value: [] }) as any)
+  on('process.run', () => ({ value: { exitCode: 128, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }) as any)
+  on('tool.register', () => ({ value: {} }) as any)
+  on('command.register', (_: any, e: any) => ({ value: { command: e.name } }) as any)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.invalidate', () => ({ value: undefined }) as any)
+  on('ui.toast', () => ({ value: undefined }) as any)
+  on('mcp.call', () => ({ value: { content: [{ type: 'text', text: JSON.stringify([{ sessionId: 'local_c', title: 'Web-03 Contacto' }]) }], isError: false } }) as any)
+  on('tool.call', () => ({ result: {}, text: 'ok' }) as any)
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }) as any)
+  on('turn.complete', (_: any, e: any) => ({ text: e.text ?? '' }))
+  on('session.end', (_: any, e: any) => ({ sessionId: e.sessionId }) as any)
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  fs.set(`${CASA}/d-137/.migrado`, { text: 'hecho', mtimeMs: AHORA })
+  fs.set(`${CASA}/d-137/personajes/.migrado`, { text: 'hecho', mtimeMs: AHORA })
+  // una cuota.json que no se puede leer (a medio escribir, o rota)
+  const ROTA = '{"dias": {"2026-10-2'
+  fs.set(`${CASA}/d-137/cuota.json`, { text: ROTA, mtimeMs: AHORA })
+  pon(`${CASA}/d-137/personajes/local_c.json`, { clave: 'local_c', tag: 'Gecko', desde: AHORA - 86400000, ids: ['antes-1'] })
+  pon(`${CASA}/sessions/300.json`, { sessionId: 'antes-1', name: 'Web-03 Contacto', hostSessionId: 'local_c', entrypoint: 'claude-desktop' })
+  const ficha = (i: string) => JSON.parse(fs.get(`${CASA}/d-137/${i}.json`)?.text ?? '{}')
+  const entregado = () => JSON.parse(fs.get(`${CASA}/d-137/entregado/local_c.json`)?.text ?? 'null')
+
+  await $.session.start({ cwd: 'C:\\Proyectos\\mi-web', surface: 'desktop', isInteractive: true })
+  await reloj.advance(1500)
+  await reloj.settle()
+  expect(ficha('antes-1').tag).toBe('Gecko')
+  await $.turn.start({ text: 'haz la página', turnId: 't1' } as any)
+  // lo entregado, guardado por la clave de la sesión
+  await $.tool.call({ tool: 'Write', file_path: 'C:\\Proyectos\\mi-web\\pagina.html', content: 'x' } as any)
+  await reloj.settle()
+  expect(entregado()?.lista.map((x: any) => x.ruta)).toEqual(['C:\\Proyectos\\mi-web\\pagina.html'])
+  await $.turn.complete({ turnId: 't1', answer: 'hecho', text: 'hecho', durationMs: 1000, isAborted: false, reason: 'answer' } as any)
+  await reloj.settle()
+
+  // /clear: la conversación de antes acaba y el proceso sigue con otro id, que la app apunta un rato después
+  await $.session.end({ reason: 'clear', sessionId: 'antes-1', resume: {} } as any)
+  id = 'despues-2'
+  await reloj.advance(3500)
+  await reloj.settle()
+  expect(ficha('antes-1').cerrada).toBe(true)
+  // aún sin apuntar en la app: con el nombre, el rótulo y el enlace de antes (no con los de la carpeta)
+  expect(ficha('despues-2')).toMatchObject({ id: 'despues-2', tag: 'Gecko', nombre: 'Web-03 Contacto', cerrada: false })
+  expect([ficha('despues-2').rotulo, ficha('despues-2').enlace]).toEqual([ficha('antes-1').rotulo, ficha('antes-1').enlace])
+  expect(JSON.parse(fs.get(`${CASA}/d-137/personajes/local_c.json`)?.text ?? '{}').ids).toEqual(['antes-1', 'despues-2'])
+  pon(`${CASA}/sessions/300.json`, { sessionId: 'despues-2', name: 'Web-03 Contacto', hostSessionId: 'local_c', entrypoint: 'claude-desktop' })
+  // y sigue latiendo con el id nuevo
+  await reloj.advance(3500)
+  await reloj.settle()
+  expect(ficha('despues-2').latido).toBeGreaterThan(AHORA + 5000)
+  // lo entregado de antes de /clear sigue, en su tarjeta
+  const ui: any = await $.ui.mount({ plugin: 'd-137', surface: 'desktop', component: 'Pane', requestId: 'd-137', props: PANE } as any)
+  const todo = (await ui.findAll({})).map((x: any) => [x.text, x.props?.alt].filter(Boolean).join(' ')).join(' | ')
+  expect(todo).toContain('pagina.html')
+  // con más de ocho, desplegada, la lista va con su propio scroll: ocho a la vista, debajo dónde va y ▲ ▼, y el pie siempre
+  // (28-nov: «siempre visibles 5, 6 u 8… y anclado el pie»)
+  for (let i = 0; i < 10; i += 1) await $.tool.call({ tool: 'Write', file_path: `C:\\Proyectos\\mi-web\\p${i}.html`, content: 'x' } as any)
+  await reloj.settle()
+  await ui.press({ key: 'pl-entregado' })
+  const lista = async () => (await ui.findAll({})).map((x: any) => [x.text, x.props?.alt].filter(Boolean).join(' ')).join(' | ')
+  const n = entregado()?.lista.length
+  expect(await lista()).toContain(`1–8 de ${n}`)
+  expect(await lista()).toContain('copiar la ruta')
+  expect(await lista()).not.toContain('pagina.html')
+  await ui.press({ key: 'ent-baja' })
+  expect(await lista()).toContain(`${n - 7}–${n} de ${n}`)
+  expect(await lista()).toContain('pagina.html')
+  await ui.press({ key: 'ent-sube' })
+  expect(await lista()).toContain(`1–8 de ${n}`)
+  // la cuota que no se podía leer sigue como estaba (antes, se escribía encima solo con hoy)
+  await reloj.advance(31000)
+  await reloj.settle()
+  expect(fs.get(`${CASA}/d-137/cuota.json`)?.text).toBe(ROTA)
+  // y, sin archivo, sí la apunta (es la que la lleva)
+  fs.delete(`${CASA}/d-137/cuota.json`)
+  await reloj.advance(30000)
+  await reloj.settle()
+  expect(JSON.parse(fs.get(`${CASA}/d-137/cuota.json`)?.text ?? '{}').ultimo?.pct).toBe(10)
 })

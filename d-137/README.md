@@ -15,7 +15,8 @@ Cinco pestañas, cada una con su ficha arriba (el dibujo en su marco, la línea 
 cuadritos). Cuatro estados, con su color y su tiempo: Trabaja (azul), Espera (naranja: te ha preguntado algo),
 Bloqueada (rojo: espera a otra sesión por un archivo) y Parada (gris: sin tarea). Las casillas de las sesiones llevan
 el borde y el fondo del color de su estado, y se abren pulsando en cualquier parte. Las fichas salen desplegadas de
-entrada, y cada una se pliega con su botón, a la derecha.
+entrada, y cada una se pliega con su botón, a la derecha. La sesión de este panel lleva su nombre en cian en
+todas las pestañas, también si la app la reabre con otro id o tras /clear.
 
 - **Sesión** (esta sesión; su pestaña lleva la cabeza de su personaje): su ficha, con el contexto que
   lleva gastado, los pasos y lo que ha gastado hoy de la cuota de la semana. El personaje con su «?» lleva a sus
@@ -27,8 +28,8 @@ entrada, y cada una se pliega con su botón, a la derecha.
   trabajado y su rato de trabajo más largo; lo que habría costado por la API (en morado), lo de ese rato y lo que sale
   por hora de trabajo; sus tokens (en azul) y los del rato que más gastó; y lo que hay sin commit (en rojo) o, sin git,
   los archivos que ha tocado (en naranja).
-  Debajo, los pasos de la tarea, los del plan que cuenta Claude (de 4 a 8), plegados en una barra con «Ahora:» y
-  desplegados en cascada, con «Limpiar» para quitar los hechos; el bloque de su dimensión, las sesiones de tu mismo
+  Debajo, los pasos de la tarea, los del plan que cuenta Claude (de 4 a 8), plegados en una barra con «Ahora:» (cada
+  herramienta, en palabras: «Poner nombre a la sesión»; sin plan, «sin plan») y desplegados en cascada, con «Limpiar» para quitar los hechos; el bloque de su dimensión, las sesiones de tu mismo
   trabajo según lo elegido al instalar (abajo, «Al instalarlo»): las del mismo repo, también desde otro worktree
   («Dimensión mi-web»), las del mismo repo y tu misma rama («Dimensión mi-web · main») o las que empiezan igual de nombre,
   hasta el primer espacio o guion («Web-01» y «Web-02» van juntas); y, sea cual sea su dimensión, las que chocan
@@ -36,8 +37,10 @@ entrada, y cada una se pliega con su botón, a la derecha.
   cada tipo de lo que corre en el repo (agentes, servidores, comandos), que lleva a Activo con lo activo de ese tipo.
   Y lo entregado: lo que Claude crea (Write), te manda (SendUserFile) o te da en el chat para abrir con «Run»
   (`explorer.exe "<ruta>"`), con copiar la ruta, abrir la carpeta con el archivo marcado y abrirlo en su programa, salvo
-  el código, que va a VS Code (un `.py` o un `.js` abiertos con su programa se ejecutarían). Plegado, lo de la última
-  hora, como mucho tres; desplegado, hasta 50.
+  el código, que va a VS Code (un `.py` o un `.js` abiertos con su programa se ejecutarían). Arriba, «Hoy», «Semana» y
+  «Todo» (nada se borra: el periodo elige qué se ve); plegado, los cinco últimos; desplegado, todo lo de la sesión,
+  por días, también lo de antes de reiniciar la app, con su propio scroll: ocho a la vista, que la rueda mueve con el
+  ratón encima de la lista, y debajo dónde va y ▲ ▼, con el pie siempre a la vista.
 - **Todas** (todas las sesiones): su ficha (trabajan, esperan y bloqueadas), con dos botones pequeños delante de «N
   sesiones», como los de Sesión: el ✓ escribe en la caja tu skill de cierre de la sesión y la lista, la de lo pendiente
   (sus rutas, en `atajos.ts`), con la frase entera y sin mandarla; y, desplegada, el bloque de 3 × 3 de Marty con lo de
@@ -63,12 +66,17 @@ entrada, y cada una se pliega con su botón, a la derecha.
   terminal que sigue su salida, ■ lo para (con una segunda pulsación; también lo de otra sesión, a la que se lo pide, si
   lleva esta versión del mod), ⧉ copia la dirección de un servidor y «Limpiar» quita los acabados.
 - **Cuota** (la cuota y el día): la semana, hoy y las 5 horas, y si te sobra o te falta para el ritmo de la semana;
-  desplegada, la semana día a día, de lunes a domingo, con «se renueva» donde cambia la cuota. Lo gastado por cada
-  sesión desde que se renovó la semana (desplegado, dos barras: la de la semana y, debajo, la de hoy), con el botón de la
-  unidad: el %, los millones de tokens o los dólares a precio de la API. La semana empieza cuando se renueva la cuota:
+  desplegada, la semana de la cuota día a día, de lunes a domingo, con «se renueva» donde cambia (si se renueva el
+  miércoles, el lunes y el martes son los que aún quedan, con lo que tocaría) y, en cada día, su media, con su cifra, la
+  del último mes, trimestre o año, según sus tres botones. Lo gastado por cada
+  sesión desde que se renovó la semana, una fila por sesión de la app aunque la reabra con otro id, en dos barras (la de
+  la semana y, debajo, la de hoy): plegado, las que han gastado hoy; desplegado, todas, y las cerradas, en gris; con el
+  botón de la unidad: el %, los millones de tokens o los dólares a precio de la API. La semana empieza cuando se renueva la cuota:
   lo que diga Claude Code, en esta sesión o en otra, y, si nunca lo ha dicho, los lunes a las 0:00. Cuándo lo usas,
-  por horas: con «Esta semana», la media de los días entre semana y la del finde y, desplegado, cada día; con «Media»,
-  la de las cuatro semanas de antes. Y el día: lo que acabó cada sesión.
+  por horas, con «Año», «Mes» y «Semana»: la media del último año, la del último mes o lo de esta semana, entre semana
+  y en finde o, desplegado, cada día (en las medias, los días sin nada cuentan como cero; hoy, con «Año» y «Mes», la
+  media de ese día); a la derecha, lo del día entero, y una casilla pulsada abre su tarjeta, con esa hora y el día
+  entero en semana, mes y año, que otra casilla cambia por la suya y que se quita pulsando fuera. Y «Lo hecho»: lo que acabó esta sesión o todas, de hoy, de esta semana o todo.
 
 **La franja**, solo iconos pixelados, sin cajas: la cabeza de Doc (abre tu página o ejecuta tu `.cmd`, como con doble
 clic); Fotos, Música, Vídeos y Recortes, que escriben en la caja la skill que toca con la ruta entera de su documento
@@ -152,7 +160,21 @@ defecto.
 - **Los subagentes**: sus turnos también pasan por `turn.start` y `turn.complete` (con su `agentId`), y no tocan el
   estado, los pasos ni el plan de la sesión.
 - **La cuota de todas** (`d-137/cuota.json`): la lleva una sola sesión, la que llegó antes: apunta el % de la
-  semana al empezar y al acabar cada día y lo gastado en cada hora, con la lectura más nueva de todas.
+  semana al empezar y al acabar cada día y lo gastado en cada hora, con la lectura más nueva de todas. Una lectura de
+  otra ventana que no es la semana siguiente (otra cuenta, o la misma con otra hora de renovación) no apunta nada:
+  vuelve a empezar desde ahí. Guarda 400 días, y los días con datos falsos se pueden apartar en `fuera`, una lista de
+  fechas: no cuentan en las medias. No cuentan tampoco la lectura de una ventana que ya acabó ni la de una más vieja
+  mientras la nueva siga llegando; y si el archivo está y no se puede leer, no se escribe encima.
+- **Lo entregado** (`d-137/entregado/<clave>.json`, `hooks/entregado.ts`): cada sesión guarda lo suyo por la clave
+  de su sesión de la app (`local_…`), que no cambia aunque la reabra con otro id ni tras /clear; fuera de la app, por
+  su id. Cada archivo, una vez, con su última vez, y hasta 1000. Lo de antes de reiniciar la app sale de su
+  conversación: lo que escribió (Write), lo que mandó (SendUserFile) y lo que dio en el chat para abrir con «Run», sin
+  lo del temporal que no se manda ni las transcripciones.
+- **Tras /clear**: la sesión sigue en el mismo proceso, con otra conversación y otro id, y sin `session.start`: el latido
+  (cada 3 s), en cuanto ve el id nuevo, da por cerrada la ficha de antes y vuelve a arrancar con el mismo personaje, el
+  mismo nombre y el mismo enlace, aunque la app aún no haya apuntado el id nuevo, para seguir en los paneles de las
+  demás, recibir sus mensajes y apuntar su gasto a su sitio; lo que aún leyera la conversación de antes ya no escribe
+  nada.
 - **El gasto de cada sesión**: Claude Code solo da el % de la cuenta entera; lo de cada una sale de lo que cuesta (los
   dólares que suma su motor) por lo que vale cada dólar en % esos días (`hooks/calculos.ts`). Restar el % de antes y el
   de después contaría lo de todas las que trabajan a la vez.

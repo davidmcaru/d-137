@@ -3,7 +3,7 @@
 // escribes (o le llega un aviso que la pone a trabajar) hasta su última respuesta del turno, y se corta mientras te
 // pregunta y espera tu respuesta. Una sesión que sigue de otra (la app la vuelve a abrir con otro id, desde el resumen
 // de la anterior) trae también lo de aquella: ese resumen dice dónde está su transcripción
-import type { ResumenSesion } from '../types'
+import type { Entrega, ResumenSesion } from '../types'
 import { diaDe, norm } from './fichas'
 import { usoDe } from './tokens'
 
@@ -17,8 +17,22 @@ export type Agente = { desde: number; hasta: number; tok: number; peso: number }
 export type Analisis = {
   inicio: number | null; tok: number; peso: number; tramos: Tramo[]; editados: Record<string, number>; ordenes: Orden[];
   agentes: Agente[]; fallidos: number; preguntas: Preguntas; dias: Record<string, { tok: number; peso: number }>;
-  fin: number | null; titulo: string
+  fin: number | null; titulo: string; entregas: Entrega[]
 }
+// Lo entregado (28-nov: «abierto, todo lo entregado de esa sesión»): lo que escribe, lo que te manda y lo que te da
+// en el chat para abrir con «Run» (explorer.exe "<ruta>", solo archivos), cada uno con la última vez; sin lo suyo de
+// Claude Code (sus transcripciones) ni lo que escribe en su temporal sin mandártelo. Lo mismo que apunta el mod al
+// momento (register.tsx), para lo de antes de reiniciar la app
+export function entregaDe(ruta: string, tipo: Entrega['tipo'], cwd = ''): string | null {
+  const r = ruta.trim()
+  if (!r) return null
+  const entera = /^[a-z]:[\\/]|^[\\/]/i.test(r) || !cwd ? r : `${cwd.replace(/[\\/]+$/, '')}\\${r}`
+  const n = norm(entera)
+  if (n.includes('/.claude/projects/') || (tipo === 'creado' && n.includes('/scratchpad/'))) return null
+  if (tipo === 'chat' && !/\.[a-z0-9]{1,8}$/i.test(n)) return null
+  return entera
+}
+export const RUN = /explorer\.exe\s+(?:\/select,)?"([^"\r\n]+)"/gi
 // Las preguntas que te ha hecho (28-oct: el bloque de Decisión): cuándo llegó cada una y, de las que contestaste,
 // cuántas con la recomendada, cuántas con lo tuyo («Otra») y cuántas desde el panel
 export type Preguntas = { cuando: number[]; contestadas: number; rec: number; otra: number; panel: number }
@@ -126,6 +140,12 @@ export function analiza(textos: { texto: string; principal: boolean }[]): Analis
   let fin: number | null = null
   let titulo = ''
   let tituloApp = ''
+  // (con la llamada que lo hizo: si su resultado fue un error, no cuenta; se mira al final, cuando ya se sabe)
+  const candidatas: { ruta: string; tipo: Entrega['tipo']; cuando: number; uso?: string }[] = []
+  const entrega = (ruta: string, tipo: Entrega['tipo'], t: number, cwd?: string, uso?: string) => {
+    const r = entregaDe(ruta, tipo, cwd)
+    if (r) candidatas.push({ ruta: r, tipo, cuando: t, ...(uso ? { uso } : {}) })
+  }
   for (const { texto, principal } of textos) {
     // sin marcas de turno (un Claude Code de antes), un turno empieza con cada mensaje que no es un resultado
     const conTurnos = texto.includes('"turnPosition"')
@@ -169,13 +189,20 @@ export function analiza(textos: { texto: string; principal: boolean }[]): Analis
         // corta el rato, si la hay (si no, abriría otro, vacío)
         eventos.push({ t, k: suya ? 'algo' : 'sub' })
         for (const b of bloques) {
+          if (suya && b.type === 'text' && b.text) {
+            for (const m of b.text.matchAll(RUN)) entrega(m[1] ?? '', 'chat', t)
+          }
           if (b.type !== 'tool_use' || !b.name) continue
           const ent = b.input ?? {}
           if (EDITAN.includes(b.name)) {
             const r = String(ent.file_path ?? ent.notebook_path ?? '')
             if (r) edita(entera(r, x.cwd), t)
+            if (suya && b.name === 'Write' && r) entrega(r, 'creado', t, x.cwd, b.id)
           } else if (b.name === 'SendUserFile' && Array.isArray(ent.files)) {
-            for (const f of ent.files) edita(entera(String(f), x.cwd), t)
+            for (const f of ent.files) {
+              edita(entera(String(f), x.cwd), t)
+              if (suya) entrega(String(f), 'enviado', t, x.cwd, b.id)
+            }
           } else if (ORDENES.includes(b.name) && b.id) {
             ordenes.set(b.id, { id: b.id, desde: t, hasta: t, texto: String(ent.command ?? ''), cwd: x.cwd ?? '' })
           } else if ((b.name === 'Agent' || b.name === 'Task') && b.id) llamadas.add(b.id)
@@ -288,10 +315,18 @@ export function analiza(textos: { texto: string; principal: boolean }[]): Analis
       }
     }
   }
+  // lo entregado: cada archivo una vez, con su última vez, sin lo que falló (la revisión del 28-nov)
+  const entregas = new Map<string, Entrega>()
+  for (const c of candidatas) {
+    if (c.uso && mal.has(c.uso)) continue
+    const k = norm(c.ruta)
+    const ya = entregas.get(k)
+    if (!ya || (ya.cuando ?? 0) <= c.cuando) entregas.set(k, { ruta: c.ruta, tipo: c.tipo, cuando: c.cuando })
+  }
   return {
     inicio, tok, peso, tramos, editados, ordenes: [...ordenes.values()], agentes,
     fallidos: [...mal].filter(id => llamadas.has(id)).length, preguntas: preguntasDe(lotes, respuestas),
-    dias, fin, titulo: titulo || tituloApp,
+    dias, fin, titulo: titulo || tituloApp, entregas: [...entregas.values()].sort((a, b) => (a.cuando ?? 0) - (b.cuando ?? 0)),
   }
 }
 

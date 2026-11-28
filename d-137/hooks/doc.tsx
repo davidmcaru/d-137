@@ -7,7 +7,7 @@ import type { RenderElement } from 'claude-code'
 import type { Ficha } from '../types'
 import type { Acciones, Datos, El, Est } from './comun'
 import {
-  abiertoDe, bloqueTotales, cabecera, corto, desdeDe, pulsable, dibujo, ESTADOS, estadoDe, ficha, figuraEn, hora, ico,
+  abiertoDe, bloqueTotales, cabecera, COLOR_ESTA, corto, desdeDe, esEsta, pulsable, dibujo, ESTADOS, estadoDe, ficha, figuraEn, hora, ico,
   delMes, desdeEl, marcaEn, mini, pct,
   plegar, plural, porFilaDe, rejilla, SUAVE, tamFigura, tarjeta, tiempoCorto, tiempoEstado, toque,
 } from './comun'
@@ -127,7 +127,7 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
           </Box>
           {/* debajo del nombre, el tiempo en su estado, en su color: la palabra no cabe, y la dice el fondo (26-oct) */}
           <Box flexDirection="column" flexGrow={1} minWidth={0} position="relative">
-            <Text weight="bold" color={T.t1} wrap="truncate-end">{corto(f.rotulo, 8)}</Text>
+            <Text weight="bold" color={esEsta(d, f.id) ? COLOR_ESTA : T.t1} wrap="truncate-end">{corto(f.rotulo, 8)}</Text>
             <Text size="caption" weight="bold" color={c.hex} wrap="truncate-end">{tiempoCorto(d.ahora - desdeDe(f))}</Text>
             {toque(el, `sel-${f.id}`, pulsa)}
           </Box>
@@ -148,7 +148,7 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
         <Box flexDirection="column" flexGrow={1} minWidth={0} gap="xs">
           <Box flexDirection="row" alignItems="center" gap="xs">
             <Box flexDirection="column" flexGrow={1} minWidth={0} position="relative">
-              <Text weight="bold" color={T.t1} wrap="truncate-end">{corto(f.rotulo, 10)}</Text>
+              <Text weight="bold" color={esEsta(d, f.id) ? COLOR_ESTA : T.t1} wrap="truncate-end">{corto(f.rotulo, 10)}</Text>
               {toque(el, `sel-${f.id}`, pulsa)}
             </Box>
             {llama ? dibujo(el, marca(est === 'espera' ? 'exclama' : 'x', c.hex), 22, 22, c.nombre) : null}

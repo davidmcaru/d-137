@@ -22,7 +22,10 @@ export type Tarea = {
 }
 // Lo que deja cada turno: los archivos que crea o que envía, y cuándo
 // creado: lo escribió Claude; enviado: te lo mandó al chat; chat: te lo dio en el chat para abrir con «Run»
-export type Entrega = { ruta: string; tipo: 'creado' | 'enviado' | 'chat'; cuando?: number }
+// fuera: si quedó fuera de su sitio, y por qué (desde el 28-nov; D-137 no lo comprueba solo: queda para quien lo añada)
+export type Entrega = { ruta: string; tipo: 'creado' | 'enviado' | 'chat'; cuando?: number; fuera?: string }
+// Lo entregado de una sesión, guardado por su clave (d-137/entregado/<clave>.json; desde el 28-nov)
+export type Entregado = { clave: string; lista: Entrega[] }
 // La carpeta de la sesión: la raíz del repo (o la carpeta, si no hay git), su rama y cuántos cambios sin commit tiene
 // principal: la raíz del worktree principal, la misma para todos los worktrees del repo (sale de la carpeta .git que
 // comparten), para saber que dos sesiones trabajan en el mismo repo aunque cada una esté en su worktree (29-oct)
@@ -137,11 +140,13 @@ export type Cuenta = {
 // Lo de todas las sesiones que ha habido, para la ficha de Doc: cuántas son y desde cuándo
 export type TotalesHistorico = Cuenta & { n: number; desde: number }
 // La cuota de todas (d-137/cuota.json), que escribe una sola sesión: el % de la semana al empezar y al acabar
-// cada día, y lo gastado en cada hora
+// cada día, y lo gastado en cada hora (desde el 28-nov, un año); y los días apartados, con datos falsos, que no cuentan
+// (`fuera`: el 11 y el 12-nov, cuando se mezclaron lecturas de dos semanas)
 export type CuotaGlobal = {
   ultimo?: { pct: number; cuando: number; resetsAt?: string }
   dias: Record<string, { ini: number; fin: number; antes?: number }>
   horas: Record<string, number[]>
+  fuera?: string[]
 }
 // El personaje de una sesión (d-137/personajes/<clave>.json; desde el 5-nov): la clave es el código de su enlace en la
 // app (local_…) o, fuera de ella, su id; desde cuándo lo tiene, los ids con que se ha abierto, si se eligió con el
@@ -169,6 +174,9 @@ declare module 'claude-code' {
       cuota: Cuota
       marcha: Tarea[]
       entregas: Entrega[]
+      // la clave de cada sesión (la de su enlace en la app) por cada id con que se ha abierto, para juntar sus filas en
+      // «Por sesión» (28-nov)
+      claves: Record<string, string>
       gasto: number | null
       registros: Registro[]
       global: CuotaGlobal
@@ -195,6 +203,16 @@ declare module 'claude-code' {
       unidad: string
       // el periodo de la ficha de Doc: semana (de la cuota), mes o todo
       periodo: string
+      // el de «Lo hecho» de Cuota (28-nov)
+      diaPeriodo: string
+      // la casilla pulsada de «Cuándo lo usas»: su fila y su hora (28-nov)
+      horaSel: { fila: string; hora: number } | null
+      // el de «Entregado» (28-nov)
+      entregadoPeriodo: string
+      // desde qué entrega se ve la lista desplegada de «Entregado», que tiene su propio scroll (28-nov)
+      entregadoDesde: number
+      // de qué es la media de «La semana, día a día»: mes, trimestre o ano (28-nov)
+      semanaMedia: string
       confirma: string
       franjaMenu: string | null
     }

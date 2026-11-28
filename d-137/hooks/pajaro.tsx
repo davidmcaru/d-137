@@ -8,7 +8,7 @@ import { nombreTag } from './fichas'
 import type { Decision, Ficha, Tarea } from '../types'
 import type { Acciones, Datos, El } from './comun'
 import {
-  abiertoDe, bloque3x3, cabecera, corto, decisionesDe, dibujo, duracion, ESTADOS, estadoDe, ficha, figuraEn, hace, hora, ico,
+  abiertoDe, bloque3x3, cabecera, COLOR_ESTA, corto, decisionesDe, dibujo, duracion, esEsta, ESTADOS, estadoDe, ficha, figuraEn, hace, hora, ico,
   insigniaCabe, letra, mini, pct0, plural, respuesta, tarjeta, toque, VERDE,
 } from './comun'
 import { insignia as bola, fijaDe, icono as iconoD, marca, marty, tenue } from './dibujos'
@@ -154,8 +154,9 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
   // Cada casilla, entera en SVG como en TX1 (it-11, r14 y r15): el dibujo arriba, el nombre corto debajo (sin el
   // M-xx, que ya dice el dibujo) y su insignia en la esquina; la pulsada, con el borde azul y su fondo; los avisos, con
   // el borde a trazos. Se pulsa entera
+  // (`esta`: la de este panel, con el nombre en cian si te pregunta algo; 28-nov)
   const baldosa = (key: string, o: { figura: string; lado: number; nombre: string; fuerte: boolean; activa: boolean;
-    trazos?: boolean; insignia?: string }, alPulsar?: () => void) => {
+    trazos?: boolean; insignia?: string; esta?: boolean }, alPulsar?: () => void) => {
     const tam = 11.5
     const w = Math.max(46, Math.round(anchoTexto(o.nombre, tam, o.fuerte) + 16))
     const al = 60
@@ -166,7 +167,7 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
     } else if (o.trazos) s += trazos(w, al, 9, '#6f6e68')
     s += incrusta(o.figura, (w - o.lado) / 2, 6 + (28 - o.lado) / 2, o.lado, o.lado)
     s += `<text x="${w / 2}" y="${al - 10}" text-anchor="middle" font-family="${FUENTE}" font-size="${tam}" ` +
-      `font-weight="${o.fuerte ? 700 : 500}" fill="${o.fuerte ? T.t1 : '#6f6e68'}">${esc(o.nombre)}</text>`
+      `font-weight="${o.fuerte ? 700 : 500}" fill="${o.esta && o.fuerte ? COLOR_ESTA : o.fuerte ? T.t1 : '#6f6e68'}">${esc(o.nombre)}</text>`
     if (o.insignia) s += incrusta(o.insignia, w / 2 + 7, 1, 15, 15)
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${al}" viewBox="0 0 ${w} ${al}">${s}</svg>`
     return alPulsar ? svgPulsable(el, `${key}-p-p`, svg, w, al, o.nombre, alPulsar) : dibujo(el, svg, w, al, o.nombre)
@@ -176,7 +177,7 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
       {baldosa('f-avisos', { figura: iconoD('campana', '#c9c9c4'), lado: 22, nombre: 'Avisos', fuerte: true, activa: sel === 'avisos',
         trazos: true, insignia: avisos.length ? bola(avisos.length, '#bdbdb7') : undefined }, () => a.ui('tocaSel', 'avisos'))}
       {pendientes.map(f => baldosa(`f-${f.id}`, { figura: marty(f.tag), lado: 28, nombre: corto(f.rotulo, 7), fuerte: true,
-        activa: sel === f.id, insignia: bola(decisionesDe(f).length, ESTADOS.espera.hex) },
+        activa: sel === f.id, insignia: bola(decisionesDe(f).length, ESTADOS.espera.hex), esta: esEsta(d, f.id) },
       () => { a.ui('tocaSel', f.id); a.ui('tocaPaso', 0) }))}
       {mandadas.map(f => baldosa(`f-${f.id}`, { figura: tenue(f.tag), lado: 28, nombre: corto(f.rotulo, 7), fuerte: false,
         activa: sel === f.id, insignia: marca('check', VERDE) }, () => a.ui('tocaSel', f.id)))}

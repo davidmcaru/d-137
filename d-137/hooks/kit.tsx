@@ -69,6 +69,29 @@ export function toque(el: El, key: string, alPulsar: () => void): RenderElement 
   )
 }
 
+// La zona de las casillas de una fila de «Cuándo lo usas» (mapa.tsx; 28-nov): dice dónde se ha pulsado, para saber la hora
+export function zonaMapa(el: El, key: string, fila: string): RenderElement | null {
+  const { Box, Client } = el
+  if (!Client || !conToque) return null
+  return (
+    <Box key={`${key}-zona`} position="absolute" top={0} left={0} right={0} bottom={0}>
+      <Client key={key} module="./mapa.tsx" props={{ id: fila }} width="100%" height="100%" />
+    </Box>
+  )
+}
+
+// La zona de una lista con su propio scroll (lista.tsx; 28-nov): dice si el ratón está encima, para que la rueda la mueva
+// a ella y no al panel. Deja libres las `derecha` columnas de la derecha (la hora y los botones de cada fila)
+export function zonaLista(el: El, key: string, id: string, derecha: number): RenderElement | null {
+  const { Box, Client } = el
+  if (!Client || !conToque) return null
+  return (
+    <Box key={`${key}-zona`} position="absolute" top={0} left={0} right={derecha} bottom={0}>
+      <Client key={key} module="./lista.tsx" props={{ id }} width="100%" height="100%" />
+    </Box>
+  )
+}
+
 // Un SVG que se pulsa con un botón en blanco (U+2800) encima, con la clave de siempre, que sobresale una columna por
 // lado para que no se corte con «…». Sin zona propia: con una por botón eran decenas y los clics se perdían
 // (26-oct: «funciona muy mal»); la zona propia, solo en las casillas enteras

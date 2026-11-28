@@ -1,8 +1,8 @@
 // Las gráficas del panel, en SVG: la barra de los pasos del turno y su cascada (MP10, elegida en la iteración 2), la
 // semana día a día y el mapa de las horas de «Cuota». Van sin ancho fijo cuando ocupan toda la tarjeta: el panel las
 // pinta al ancho que haya (hasta el suyo) y con su proporción
-import type { DiaSemana, FilaHoras } from './calculos'
-import { anchoTexto, mezcla, T } from './kit'
+import type { DiaSemana } from './calculos'
+import { mezcla, T } from './kit'
 
 const PISTA = 'rgba(128,128,128,0.22)'
 const TEXTO = '#8b8b86'
@@ -103,22 +103,48 @@ export function semanaSvg(dias: DiaSemana[], ancho: number): string {
       for (let yy = 14; yy < base + 4; yy += 6) s += `<rect x="${xr}" y="${yy}" width="1" height="3" fill="#8e8c85"/>`
       s += `<text x="${xr}" y="9" text-anchor="middle" font-size="9" fill="#8e8c85" font-family="${LETRA}">se renueva</text>`
     }
-    if (d.valor !== null) {
-      const yy = y(d.valor)
-      s += `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - yy).toFixed(1)}" rx="3" ` +
-        `fill="${d.hoy ? '#9fe3ff' : '#6b6b67'}"/>`
-      s += `<text x="${cx.toFixed(1)}" y="${(yy - 6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" ` +
-        `fill="${d.hoy ? '#9fe3ff' : '#c9c9c4'}" font-family="${LETRA}">${n1(d.valor)}</text>`
-    } else if (d.toca !== null) {
-      const yy = y(d.toca)
-      s += `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - yy).toFixed(1)}" rx="3" ` +
-        'fill="rgba(87,194,122,0.10)"/>' + aTrazos(x, yy, bw, base - yy, '#57c27a')
-      s += `<text x="${cx.toFixed(1)}" y="${(yy - 6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" ` +
-        `fill="#57c27a" font-family="${LETRA}">${n1(d.toca)}</text>`
+    // Las cifras de la barra (o de lo que tocaría) y de la media (28-nov: «ponla con números encima o debajo… el
+    // mismo color de la línea», y «que quede el que tiene mayor número arriba»): la de la barra, encima de su barra; la de la
+    // media, encima de su raya o, si ahí choca con la otra o no cabe, debajo. Si la raya pasaría por la cifra de la barra
+    // (la media es algo mayor y su raya queda justo encima de la barra), la de la media va encima de la raya y la de la
+    // barra, debajo. La que cae dentro de una barra, sobre un fondo oscuro
+    const ym = d.media !== null ? y(d.media) : null
+    const cifra = d.valor ?? d.toca
+    const yy = cifra !== null ? y(cifra) : null
+    let yc: number | null = yy !== null ? yy - 6 : null
+    let yt: number | null = null
+    if (ym !== null) {
+      const caja = (yb: number): [number, number] => [yb - 10, yb + 2]
+      const choca = (yb: number) => yc !== null && !(caja(yb)[1] < yc - 11 || yc + 2 < caja(yb)[0])
+      const encima = ym - 4
+      const debajo = ym + 12
+      const cabeArriba = caja(encima)[0] >= 12
+      const cabeAbajo = debajo <= base - 2
+      if (yy !== null && ym > yy - 19 && ym < yy - 1) {
+        if (cabeArriba && cabeAbajo) [yt, yc] = [encima, debajo]
+        else if (cabeAbajo) [yt, yc] = [debajo, debajo + 13]
+        else [yt, yc] = [encima - 13, encima]
+      } else yt = (choca(encima) || !cabeArriba) && cabeAbajo ? debajo : encima
     }
-    if (d.media !== null) {
-      const ym = y(d.media)
+    const fondo = (yb: number, texto: string, por: number) => {
+      const w = 6 + texto.length * por
+      return `<rect x="${(cx - w / 2).toFixed(1)}" y="${(yb - 10).toFixed(1)}" width="${w.toFixed(1)}" height="13" rx="3" fill="#232321" fill-opacity="0.9"/>`
+    }
+    if (yy !== null && yc !== null && (d.valor !== null || d.toca !== null)) {
+      const esValor = d.valor !== null
+      const texto = n1((esValor ? d.valor : d.toca) as number)
+      s += `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - yy).toFixed(1)}" rx="3" ` +
+        (esValor ? `fill="${d.hoy ? '#9fe3ff' : '#6b6b67'}"/>` : 'fill="rgba(87,194,122,0.10)"/>' + aTrazos(x, yy, bw, base - yy, '#57c27a'))
+      if (yc > yy - 2) s += fondo(yc, texto, 6.2)
+      s += `<text x="${cx.toFixed(1)}" y="${yc.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" ` +
+        `fill="${esValor ? (d.hoy ? '#9fe3ff' : '#c9c9c4') : '#57c27a'}" font-family="${LETRA}">${texto}</text>`
+    }
+    if (d.media !== null && ym !== null && yt !== null) {
+      const texto = n1(d.media)
       s += `<rect x="${(x - 4).toFixed(1)}" y="${(ym - 1).toFixed(1)}" width="${(bw + 8).toFixed(1)}" height="2" fill="#e2b93b"/>`
+      s += fondo(yt + 1, texto, 5.6)
+      s += `<text x="${cx.toFixed(1)}" y="${yt.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#e2b93b" ` +
+        `font-family="${LETRA}">${texto}</text>`
     }
     s += `<text x="${cx.toFixed(1)}" y="${base + 16}" text-anchor="middle" font-size="11" ` +
       `fill="${d.hoy ? '#e8e6e3' : TEXTO}" font-weight="${d.hoy ? 700 : 400}" font-family="${LETRA}">${d.nombre}</text>`
@@ -129,45 +155,76 @@ export function semanaSvg(dias: DiaSemana[], ancho: number): string {
 export const rayaMedia = () => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 10"><rect y="4" width="14" height="2" fill="#e2b93b"/></svg>'
 export const cuadroTrazos = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 11 11">${aTrazos(0, 0, 11, 11, '#57c27a', 2)}</svg>`
 
-// Cuándo lo usas: una fila por grupo de días (o por día) y una celda entera por hora, con lo que diga su fila (la media
-// o lo de ese día); debajo, en una línea, qué es cada fila
-const NIVELES = ['rgba(128,128,128,0.16)', '#5f5f5b', '#878782', '#b3b3ad', '#e8e8e2']
-// (`etiqueta`: el ancho de la columna de los nombres de las filas; Cuota lo pone para que la rejilla empiece donde
-// las barras de «Por sesión»)
-export function horasSvg(filas: FilaHoras[], leyenda: string, ancho: number, etiqueta = 70): string {
-  const celda = Math.max(7, Math.min(16, Math.floor((ancho - etiqueta) / 24)))
-  const fila = 15
-  const max = Math.max(0.1, ...filas.flatMap(f => f.valores ?? []))
-  const nivel = (v: number) => (v <= 0 ? 0 : Math.min(4, 1 + Math.floor((v / max) * 3.999)))
+// Cuándo lo usas: una fila por grupo de días (o por día) y una casilla entera por hora, con lo que diga su fila (la media
+// o lo de ese día). Desde el 28-nov («no me indica muy bien el mapa de calor que uso
+// cada día»): en color, de un gris oscuro sin nada al cian, con una escala fija en % de la semana por hora (antes,
+// cuatro grises relativos a la hora que más, y un pico, aunque fuera falso, apagaba todo lo demás); cada fila, en su caja,
+// con sus 24 casillas en un dibujo, que se pulsan (portales.tsx), y lo de ese día al final, en su texto
+export const ESCALA_HORAS = [0.25, 0.75, 1.5, 3]
+export const COLORES_HORAS = ['#3a3a37', '#1f4253', '#26607c', '#2f86ab', '#4fb1d8', '#a8e6ff']
+export const colorHora = (v: number) => COLORES_HORAS[v <= 0 ? 0 : 1 + ESCALA_HORAS.filter(u => v > u).length] ?? '#3a3a37'
+export const ALTO_HORAS = 14
+// Las 24 casillas de una fila, de `celda` px cada una: la de ahora, con su borde blanco; la pulsada, con el cian; un día que
+// aún no ha llegado, solo los bordes
+export function filaHorasSvg(valores: number[] | null, celda: number, o: { ahora?: number; sel?: number } = {}): string {
+  const al = ALTO_HORAS
   let s = ''
-  filas.forEach((f, r) => {
-    const y = r * fila
-    s += `<text x="0" y="${y + 10}" font-size="10" fill="${f.fuerte ? '#e8e6e3' : TEXTO}" font-weight="${f.fuerte ? 700 : 400}" ` +
-      `font-family="${LETRA}">${f.nombre}</text>`
-    for (let h = 0; h < 24; h += 1) {
-      const x = etiqueta + h * celda
-      s += `<rect x="${x}" y="${y}" width="${celda - 2}" height="${fila - 3}" rx="1.5" fill="${NIVELES[nivel(f.valores?.[h] ?? 0)]}"/>`
-    }
-  })
-  const yEje = filas.length * fila + 9
+  for (let h = 0; h < 24; h += 1) {
+    const x = h * celda
+    s += valores
+      ? `<rect x="${x + 1}" y="1" width="${celda - 2}" height="${al - 2}" rx="2" fill="${colorHora(valores[h] ?? 0)}"/>`
+      : `<rect x="${x + 1.5}" y="1.5" width="${celda - 3}" height="${al - 3}" rx="2" fill="none" stroke="#3a3a37"/>`
+    if (h === o.sel) s += `<rect x="${x + 0.75}" y="0.75" width="${celda - 1.5}" height="${al - 1.5}" rx="2.5" fill="none" stroke="#bdf0ff" stroke-width="1.5"/>`
+    else if (h === o.ahora) s += `<rect x="${x + 0.75}" y="0.75" width="${celda - 1.5}" height="${al - 1.5}" rx="2.5" fill="none" stroke="#f5f4ef" stroke-width="1.2"/>`
+  }
+  const w = 24 * celda
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${al}" viewBox="0 0 ${w} ${al}">${s}</svg>`
+}
+// Las horas, debajo de las casillas (00, 03… 21)
+export function ejeHorasSvg(celda: number): string {
+  let s = ''
   for (let h = 0; h < 24; h += 3) {
-    s += `<text x="${etiqueta + h * celda}" y="${yEje}" font-size="9" fill="${TEXTO}" font-family="Consolas, monospace">` +
-      `${String(h).padStart(2, '0')}</text>`
+    s += `<text x="${h * celda + 1}" y="10" font-size="10" fill="${TEXTO}" font-family="Consolas, monospace">${String(h).padStart(2, '0')}</text>`
   }
-  const yLey = yEje + 16
-  s += `<text x="0" y="${yLey}" font-size="10" fill="${TEXTO}" font-family="${LETRA}">${leyenda}</text>`
-  // la escala de «menos» a «más», a la derecha, si cabe sin pisar lo de qué es cada fila
-  const xm = etiqueta + 24 * celda
-  if (anchoTexto(leyenda, 10) + 10 <= xm - 112 - anchoTexto('menos', 10)) {
-    s += `<text x="${xm - 112}" y="${yLey}" font-size="10" fill="${TEXTO}" text-anchor="end" font-family="${LETRA}">menos</text>`
-    NIVELES.slice(1).forEach((c, i) => {
-      s += `<rect x="${xm - 106 + i * 15}" y="${yLey - 9}" width="12" height="10" rx="1.5" fill="${c}"/>`
+  const w = 24 * celda
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="13" viewBox="0 0 ${w} 13">${s}</svg>`
+}
+// La escala, pequeña: de menos a más, cada color en su cuadrito (sin cifras: lo de cada hora, al pulsarla)
+export function escalaHorasSvg(): string {
+  const s = COLORES_HORAS.map((c, i) => `<rect x="${i * 13}" y="1" width="10" height="10" rx="2" fill="${c}"/>`).join('')
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${6 * 13 - 3}" height="12" viewBox="0 0 ${6 * 13 - 3} 12">${s}</svg>`
+}
+
+// La tarjeta de una casilla pulsada («una tarjeta que sale y se quita al clicar fuera, con las
+// cosas más visuales, sin texto fuera»): lo de esa hora y lo del día entero, cada uno con sus tres barras (la
+// semana, el mes y el año), a escala de la más larga; el modo que se ve, en blanco. `ancho`, lo que mide por dentro
+export type Tres = { ano: number | null; mes: number | null; semana: number | null }
+const MODOS: ['semana' | 'mes' | 'ano', string][] = [['semana', 'Semana'], ['mes', 'Mes'], ['ano', 'Año']]
+const COLOR_MODO: Record<string, string> = { semana: '#a8e6ff', mes: '#4fb1d8', ano: '#2f86ab' }
+const txt = (x: number, y: number, t: string, o: { tam?: number; color?: string; peso?: number; ancla?: string } = {}) =>
+  `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${o.tam ?? 11}" font-weight="${o.peso ?? 400}" fill="${o.color ?? '#c3c1b8'}" ` +
+  `text-anchor="${o.ancla ?? 'start'}" font-family="${LETRA}">${t}</text>`
+export function barrasCasillaSvg(hora: Tres, dia: Tres, modo: string, ancho: number): { svg: string; w: number; h: number } {
+  const W = Math.max(180, Math.round(ancho))
+  const izq = 50
+  const der = 44
+  let s = ''
+  const grupo = (y: number, que: string, t: Tres) => {
+    s += txt(0, y + 10, que, { tam: 11, peso: 700, color: '#f5f4ef' })
+    const max = Math.max(0.01, ...MODOS.map(([m]) => t[m] ?? 0))
+    MODOS.forEach(([m, nombre], i) => {
+      const yy = y + 16 + i * 15
+      const val = t[m]
+      s += txt(0, yy + 9, nombre, { tam: 10.5, color: m === modo ? '#f5f4ef' : '#8e8c85', peso: m === modo ? 600 : 400 })
+      s += `<rect x="${izq}" y="${yy + 1}" width="${W - izq - der}" height="9" rx="4.5" fill="#3a3a37"/>`
+      if (val) s += `<rect x="${izq}" y="${yy + 1}" width="${Math.max(9, ((W - izq - der) * val) / max).toFixed(1)}" height="9" rx="4.5" fill="${COLOR_MODO[m]}"/>`
+      s += txt(W, yy + 9.5, val === null ? '—' : `${n1(val)} %`, { tam: 11, peso: 700, color: '#f5f4ef', ancla: 'end' })
     })
-    s += `<text x="${xm - 44}" y="${yLey}" font-size="10" fill="${TEXTO}" font-family="${LETRA}">más</text>`
   }
-  const w = etiqueta + 24 * celda
-  const h = yLey + 4
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${s}</svg>`
+  grupo(0, 'Esta hora', hora)
+  grupo(66, 'El día entero', dia)
+  const h = 130
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 -2 ${W} ${h}">${s}</svg>`, w: W, h }
 }
 
 // Las dos barras de una sesión (CX2): la gruesa, lo suyo de la semana; la fina, debajo y más oscura, lo de hoy; las

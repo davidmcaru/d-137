@@ -4,10 +4,10 @@
 // fila y desplegado dos por fila, con el panel de la pulsada aparte; y lo entregado, con sus tres botones de icono
 import type { RenderElement } from 'claude-code'
 
-import type { Ficha } from '../types'
+import type { Entrega, Ficha } from '../types'
 import type { Acciones, Datos, El } from './comun'
 import {
-  abiertoDe, AMARILLO, bloqueTotales, cabecera, corto, dibujo, duracion, ESTADOS, estadoDe, ficha, figuraEn, hace, hora, ico,
+  abiertoDe, AMARILLO, bloqueTotales, cabecera, corto, diaCorto, diaDicho, dibujo, duracion, ESTADOS, estadoDe, ficha, figuraEn, hace, hora, ico,
   insigniaCabe, marcaEn, mini, desdeDe, mmss, tiempoCorto,
   nombreArchivo, pct, pct0, porFilaDe, pulsable, rejilla, tamFigura, tarjeta, toque, VERDE, vistaPasos,
 } from './comun'
@@ -16,9 +16,10 @@ import { TIPOS, tareasDe } from './genio'
 import type { Tipo } from './genio'
 import { AJUSTES, porNombre } from './ajustes'
 import { fichaDe, marcaFicha, genioDe } from './dibujos'
-import { esperaA, nombreDe, nombreTag, restoDe } from './fichas'
+import { delPeriodo, desdeValido, VENTANA } from './entregado'
+import { diaDe, esperaA, nombreDe, nombreTag, restoDe } from './fichas'
 import { tramoCascada } from './graficas'
-import { boton, estadoEt, grueso, leyenda, mezcla, separador, T, unaVez } from './kit'
+import { boton, chip, estadoEt, grueso, leyenda, mezcla, separador, T, unaVez, zonaLista } from './kit'
 import { selectorPersonajes } from './selector'
 
 type Rel = { tipo: 'espero' | 'meespera' | 'pisamos' | 'trabaja' | 'espera' | 'parada'; chip: string; hex: string;
@@ -163,7 +164,8 @@ export function pestanaMarty(el: El, d: Datos, a: Acciones, cambiados: string[])
     filas: [
       { etiqueta: 'Contexto', frac: (yo.contexto ?? 0) / 100, valor: typeof yo.contexto === 'number' ? pct0(yo.contexto) : '—',
         color: (yo.contexto ?? 0) >= 85 ? ESTADOS.bloqueada.hex : (yo.contexto ?? 0) >= 60 ? AMARILLO : '#7cc4ff' },
-      { etiqueta: 'Pasos', frac: pasos.length ? hechos / pasos.length : 0, valor: pasos.length ? `${hechos}/${pasos.length}` : '—', color: VERDE },
+      // sin plan, lo dice (28-nov: salía «—», como si faltara algo)
+      { etiqueta: 'Pasos', frac: pasos.length ? hechos / pasos.length : 0, valor: pasos.length ? `${hechos}/${pasos.length}` : 'sin plan', color: VERDE },
       // lo de hoy, contra lo que tocaría al día (la semana entre siete)
       { etiqueta: 'Gasto hoy', frac: Math.min(1, (d.gasto ?? 0) / (100 / 7)), valor: pct(d.gasto), color: AMARILLO },
     ],
@@ -362,43 +364,108 @@ export function pestanaMarty(el: El, d: Datos, a: Acciones, cambiados: string[])
     }
   }
 
-  // Lo entregado: lo que crea o envía Claude, y lo que te da en el chat para abrir con «Run», lo más reciente arriba, con copiar la ruta, abrir la carpeta y abrirlo;
-  // plegado, lo de la última hora, como mucho tres; «Limpiar» lo vacía (26-oct)
+  // Lo entregado: lo que crea o envía Claude, y lo que te da en el chat para abrir con «Run», lo más reciente arriba, con
+  // copiar la ruta, abrir la carpeta y abrirlo. Desde el 28-nov («cerrado salga solo los últimos 5 elementos, pero
+  // abierto salga todo lo entregado de esa sesión»): plegado, los cinco últimos; desplegado, todo lo de la sesión, también
+  // lo de antes de reiniciar la app, con «Hoy», «Semana» y «Todo» arriba (entregadoNuevo). Hasta el 28-nov, plegado, lo de
+  // la última hora (tres) y, desplegado, hasta 50, y «Limpiar» lo vaciaba del todo
   const cwd = (yo.repo?.raiz ?? '').toLowerCase()
   const relativa = (ruta: string) => {
     const n = ruta.replace(/\\/g, '/')
     return cwd && n.toLowerCase().startsWith(`${cwd}/`) ? n.slice(cwd.length + 1).replace(/\//g, '\\') : nombreArchivo(ruta)
   }
   const abiertoE = d.ui.abiertos.entregado === true
-  const todo = [...d.entregas].reverse()
-  // desplegado, todo (como mucho 50): va el último del panel y se baja con su rueda (26-oct: «pone 30 pero solo
-  // veo 6»; el panel no tiene zonas con su propio scroll)
-  const dado = abiertoE ? todo.slice(0, 50) : todo.filter(x => x.cuando && d.ahora - x.cuando < 3600000).slice(0, 3)
-  const entregado = !todo.length ? null : tarjeta(el, 'entregado', [
-    cabecera(el, {
-      key: 'ent-cab', titulo: 'Entregado', cuenta: todo.length,
-      derecha: boton(el, 'ent-limpiar', { texto: 'Limpiar', alto: 26 }, () => a.limpiaEntregas()),
-      plegable: { clave: 'entregado', abierto: abiertoE, a },
-    }),
-    ...(!dado.length ? [<Text key="ent-nada" size="caption" color={T.t3}>Nada en la última hora</Text>] : []),
-    ...dado.flatMap((x, i) => [i ? separador(el, `ent-l-${i}`) : null, (
-      <Box key={`ent-${x.ruta}`} flexDirection="row" alignItems="center" gap="sm">
-        {ico(el, x.tipo === 'enviado' ? 'enviar' : x.tipo === 'chat' ? 'mensaje' : 'archivo', T.t3)}
-        <Box flexGrow={1} minWidth={0}><Text size="footnote" color={T.t2} wrap="truncate-middle">{relativa(x.ruta)}</Text></Box>
-        {x.cuando ? <Text size="caption" color={T.t3} tabular>{hora(x.cuando)}</Text> : null}
-        {boton(el, `ent-cp-${x.ruta}`, { icono: 'copiar', tipo: 'ib', alto: 26 }, (ev?: any) => a.copia(x.ruta, ev?.surface))}
-        {boton(el, `ent-cr-${x.ruta}`, { icono: 'carpeta', tipo: 'ib', alto: 26 }, () => a.abreCarpeta(x.ruta))}
-        {boton(el, `ent-ab-${x.ruta}`, { icono: 'abrir', tipo: 'borde', alto: 26 }, () => a.abreRuta(x.ruta, x.tipo === 'chat'))}
-      </Box>
-    )]),
-    ...(abiertoE && todo.length > dado.length
-      ? [<Text key="ent-mas" size="caption" color={T.t3}>{`Y ${todo.length - dado.length} más, de antes: «Limpiar» los quita.`}</Text>]
-      : []),
-    ...(abiertoE
-      ? [separador(el, 'ent-l-ley'), leyenda(el, 'ent-ley', [['copiar', 'copiar la ruta'], ['carpeta', 'abrir la carpeta'],
-        ['abrir', 'abrir en su programa (el código, en el editor; lo del chat, como «Run»)']])]
-      : []),
-  ])
+  const entregado = entregadoNuevo(el, d, a, abiertoE, relativa)
 
   return [cabeza, bloquePasos, ...repo, ...(entregado ? [entregado] : [])]
+}
+
+// Una fila de lo entregado: su icono, la ruta, cuándo y sus tres botones; y, si quedó fuera de su sitio (`fuera`;
+// D-137 no lo comprueba solo), la etiqueta y por qué, debajo
+function filaEntrega(el: El, d: Datos, a: Acciones, x: Entrega, relativa: (r: string) => string, cuando: string): RenderElement {
+  const { Box, Text } = el
+  const fila = (
+    <Box key={`ent-${x.ruta}`} flexDirection="row" alignItems="center" gap="sm">
+      {ico(el, x.tipo === 'enviado' ? 'enviar' : x.tipo === 'chat' ? 'mensaje' : 'archivo', x.fuera ? T.naranja : T.t3)}
+      <Box flexGrow={1} minWidth={0}><Text size="footnote" color={T.t2} wrap="truncate-middle">{relativa(x.ruta)}</Text></Box>
+      {x.fuera ? chip(el, `ent-fu-${x.ruta}`, 'fuera de sitio', T.naranja, { punto: false }) : null}
+      {cuando ? <Box flexShrink={0}><Text size="caption" color={T.t3} tabular>{cuando}</Text></Box> : null}
+      {boton(el, `ent-cp-${x.ruta}`, { icono: 'copiar', tipo: 'ib', alto: 26 }, (ev?: any) => a.copia(x.ruta, ev?.surface))}
+      {boton(el, `ent-cr-${x.ruta}`, { icono: 'carpeta', tipo: 'ib', alto: 26 }, () => a.abreCarpeta(x.ruta))}
+      {boton(el, `ent-ab-${x.ruta}`, { icono: 'abrir', tipo: 'borde', alto: 26 }, () => a.abreRuta(x.ruta, x.tipo === 'chat'))}
+    </Box>
+  )
+  if (!x.fuera) return fila
+  return (
+    <Box key={`ent-b-${x.ruta}`} flexDirection="column" gap="xs">
+      {fila}
+      <Box paddingLeft="lg"><Text size="caption" color={T.naranja} wrap="wrap">{`Fuera de su sitio: ${x.fuera}`}</Text></Box>
+    </Box>
+  )
+}
+
+// Lo entregado desde el 28-nov: «Hoy», «Semana» y «Todo» arriba, en la cabecera («en
+// vez de un limpiar, quizás tiene más sentido como en portales, poner un hoy, semana y todos ahí arriba»); plegado, los cinco
+// últimos del periodo; desplegado, todos, por días (con «Hoy», en lista). Lo de antes de reiniciar la app sigue ahí, y
+// nada se borra: el periodo solo elige qué se ve. Desplegado, una ventana de VENTANA (8) con su propio scroll, la rueda
+// encima de la lista y ▲ ▼ con dónde va, y el pie siempre a la vista (28-nov: «siempre visibles 5, 6 u 8… y
+// anclado el pie… si no, una lista muy larga se vuelve poco práctica… y se buguea al hacer scroll hacia arriba»)
+function entregadoNuevo(el: El, d: Datos, a: Acciones, abiertoE: boolean, relativa: (r: string) => string): RenderElement | null {
+  const { Box, Text } = el
+  if (!d.entregas.length) return null
+  const periodo = ['hoy', 'semana', 'todo'].includes(d.ui.entregadoPeriodo ?? '') ? d.ui.entregadoPeriodo as string : 'todo'
+  const todo = delPeriodo(d.entregas, periodo, d.ahora)
+  const conScroll = abiertoE && todo.length > VENTANA
+  const desde = conScroll ? desdeValido(d.ui.entregadoDesde ?? 0, todo.length) : 0
+  const dado = abiertoE ? todo.slice(desde, desde + VENTANA) : todo.slice(0, 5)
+  const porDias = abiertoE && periodo !== 'hoy'
+  const filas: unknown[] = []
+  let dia = ''
+  dado.forEach((x, i) => {
+    const t = x.cuando ?? 0
+    const suyo = diaDicho(t, d.ahora)
+    if (porDias && suyo !== dia) {
+      dia = suyo
+      filas.push(
+        <Box key={`ent-d-${i}`} flexDirection="row" alignItems="center" gap="sm" paddingTop={i ? 'xs' : undefined}>
+          <Box flexShrink={0}><Text size="caption" weight="bold" color={T.t2}>{suyo}</Text></Box>
+          <Box flexGrow={1} minWidth={0}>{separador(el, `ent-dl-${i}`)}</Box>
+        </Box>,
+      )
+    } else if (i) filas.push(separador(el, `ent-l-${i}`))
+    // la hora, si es de hoy (o va bajo su día); si no, el día
+    filas.push(filaEntrega(el, d, a, x, relativa, !t ? '' : porDias || diaDe(t) === diaDe(d.ahora) ? hora(t) : diaCorto(t)))
+  })
+  const PERIODOS: [string, string][] = [['hoy', 'Hoy'], ['semana', 'Semana'], ['todo', 'Todo']]
+  return tarjeta(el, 'entregado', [
+    cabecera(el, {
+      key: 'ent-cab', titulo: 'Entregado', cuenta: todo.length,
+      derecha: (
+        <Box key="ent-per" flexDirection="row" alignItems="center" gap="xs">
+          {PERIODOS.map(([k, texto]) => boton(el, `ent-per-${k}`, { texto, tipo: periodo === k ? 'borde' : 'suave', alto: 24 }, () => a.ui('entregadoPeriodo', k)))}
+        </Box>
+      ),
+      plegable: { clave: 'entregado', abierto: abiertoE, a },
+    }),
+    ...(!todo.length ? [<Text key="ent-nada" size="caption" color={T.t3}>{periodo === 'hoy' ? 'Nada hoy todavía.' : 'Nada esta semana todavía.'}</Text>] : []),
+    // con su scroll: la lista, con la zona que dice si el ratón está encima (lo de la derecha, la hora y los botones, queda
+    // libre), y debajo dónde va y ▲ ▼, que la mueven una ventana menos una
+    ...(conScroll ? [
+      <Box key="ent-lista" flexDirection="column" gap="xs" position="relative">
+        {filas}
+        {zonaLista(el, 'ent-lista-z', 'entregado', 19)}
+      </Box>,
+      <Box key="ent-pos" flexDirection="row" alignItems="center" gap="xs" justifyContent="flex-end">
+        <Text size="caption" color={T.t3} tabular>{`${desde + 1}–${desde + dado.length} de ${todo.length}`}</Text>
+        {boton(el, 'ent-sube', { icono: 'arriba', tipo: 'ib', alto: 22 }, () => a.ui('entregadoDesde', Math.max(0, desde - (VENTANA - 1))))}
+        {boton(el, 'ent-baja', { icono: 'abajo', tipo: 'ib', alto: 22 }, () => a.ui('entregadoDesde', desdeValido(desde + VENTANA - 1, todo.length)))}
+      </Box>,
+    ] : filas),
+    ...(!abiertoE && todo.length > dado.length
+      ? [<Text key="ent-mas" size="caption" color={T.t3}>{`Y ${todo.length - dado.length} más: despliega para verlos todos.`}</Text>]
+      : []),
+    ...(abiertoE && todo.length
+      ? [separador(el, 'ent-l-ley'), leyenda(el, 'ent-ley', [['copiar', 'copiar la ruta'], ['carpeta', 'abrir la carpeta'], ['abrir', 'abrir en su programa']])]
+      : []),
+  ])
 }

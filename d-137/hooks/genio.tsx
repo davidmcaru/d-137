@@ -6,7 +6,7 @@ import type { RenderElement } from 'claude-code'
 import type { Ficha, Tarea } from '../types'
 import type { Acciones, Datos, El } from './comun'
 import {
-  abiertoDe, bloque3x3, confirmar, corto, dolares, duracion, ESTADOS, ficha, figuraEn, hace, millones, mini, mmss, tiempoO,
+  abiertoDe, bloque3x3, COLOR_ESTA, confirmar, corto, dolares, duracion, esEsta, ESTADOS, ficha, figuraEn, hace, millones, mini, mmss, tiempoO,
 } from './comun'
 import { anchoEtiqueta, boton, chip, etiqueta, filtro, mezcla, separador, T } from './kit'
 import { fijaDe } from './dibujos'
@@ -157,7 +157,7 @@ export function pestanaGenio(el: El, d: Datos, a: Acciones): RenderElement[] {
         <Box flexDirection="column" alignItems="center" justifyContent="center" minWidth={8} gap="xs" borderStyle="round"
           borderColor={T.marco} backgroundColor={T.marco} paddingX="xs" paddingY="xs">
           {mini(el, f.tag, 32)}
-          <Text size="caption" weight="bold" color={T.t1}>{corto(f.rotulo, 8)}</Text>
+          <Text size="caption" weight="bold" color={esEsta(d, f.id) ? COLOR_ESTA : T.t1}>{corto(f.rotulo, 8)}</Text>
         </Box>
         <Box flexDirection="column" flexGrow={1} minWidth={0} gap="xs" paddingY="xs" paddingRight="xs">
           {suyas.flatMap(({ t, tipo: tp, mia }, i) => {

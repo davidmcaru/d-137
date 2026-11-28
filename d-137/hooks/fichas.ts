@@ -201,21 +201,34 @@ export async function guardaHistorico($: any, h: Historico) {
   HISTORICOS.delete(`${h.id}.json`)
   await $.fs.write(`${await carpeta($)}/historico/${h.id}.json`, JSON.stringify(h))
 }
-export async function leeGlobal($: any): Promise<CuotaGlobal> {
+// (vacía si aún no hay archivo; null si lo hay y no se puede leer, a medio escribir o roto: entonces no se escribe encima,
+// que se perdería todo lo apuntado, ahora un año; la revisión del 28-nov)
+export async function leeGlobal($: any): Promise<CuotaGlobal | null> {
+  const ruta = `${await carpeta($)}/cuota.json`
   try {
-    const g = JSON.parse(await $.fs.read(`${await carpeta($)}/cuota.json`)) as CuotaGlobal
-    return { dias: g.dias ?? {}, horas: g.horas ?? {}, ultimo: g.ultimo }
+    const g = JSON.parse(await $.fs.read(ruta)) as CuotaGlobal
+    if (!g || typeof g !== 'object') return null
+    return { dias: g.dias ?? {}, horas: g.horas ?? {}, ultimo: g.ultimo, ...(Array.isArray(g.fuera) ? { fuera: g.fuera } : {}) }
   } catch {
-    return { dias: {}, horas: {} }
+    try {
+      await $.fs.stat(ruta)
+      return null
+    } catch {
+      return { dias: {}, horas: {} }
+    }
   }
 }
+// Un año y pico de días y de horas (hasta el 28-nov, 42 días: «Cuándo lo usas» tiene ahora la media del año), y los días
+// apartados que aún queden dentro
 export async function guardaGlobal($: any, g: CuotaGlobal) {
-  const dias = Object.keys(g.dias).sort().slice(-42)
-  const horas = Object.keys(g.horas).sort().slice(-42)
+  const dias = Object.keys(g.dias).sort().slice(-400)
+  const horas = Object.keys(g.horas).sort().slice(-400)
+  const fuera = (g.fuera ?? []).filter(d => d >= (horas[0] ?? d))
   await $.fs.write(`${await carpeta($)}/cuota.json`, JSON.stringify({
     ultimo: g.ultimo,
     dias: Object.fromEntries(dias.map(d => [d, g.dias[d]])),
     horas: Object.fromEntries(horas.map(d => [d, g.horas[d]])),
+    ...(fuera.length ? { fuera } : {}),
   }))
 }
 

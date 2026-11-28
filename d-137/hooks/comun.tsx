@@ -85,6 +85,22 @@ export const hora = (ms: number) => {
   const d = new Date(ms)
   return `${dos(d.getHours())}:${dos(d.getMinutes())}`
 }
+// El día de algo, para decirlo (28-nov, en lo entregado y lo hecho, por días): «Hoy», «Ayer» o «Miércoles 26 de nov.»
+const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
+const diaDel = (ms: number) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`
+}
+export function diaDicho(t: number, ahora: number): string {
+  if (diaDel(t) === diaDel(ahora)) return 'Hoy'
+  if (diaDel(t) === diaDel(ahora - 86400000)) return 'Ayer'
+  const f = new Date(t)
+  return `${DIAS_SEMANA[f.getDay()] ?? ''} ${f.getDate()} de ${MESES[f.getMonth()] ?? ''}`
+}
+// El día de algo, corto: «26 nov.»
+export const diaCorto = (t: number) => `${new Date(t).getDate()} ${MESES[new Date(t).getMonth()] ?? ''}`
+// La hora de algo de hoy; de otro día, el día y la hora («26 nov. 19:33»)
+export const cuandoDicho = (t: number, ahora: number) => (diaDel(t) === diaDel(ahora) ? hora(t) : `${new Date(t).getDate()} ${MESES[new Date(t).getMonth()] ?? ''} ${hora(t)}`)
 export function hace(ms: number): string {
   const min = Math.round(ms / 60000)
   if (min < 1) return 'ahora mismo'
@@ -131,6 +147,16 @@ export type Ui = {
   confirma: string
   // el periodo de la ficha de Doc: 'semana', 'mes' o 'todo'
   periodo?: string
+  // el de «Lo hecho» de Cuota: 'hoy', 'semana' o 'todo' (28-nov)
+  diaPeriodo?: string
+  // la casilla pulsada de «Cuándo lo usas»: su fila y su hora (28-nov)
+  horaSel?: { fila: string; hora: number } | null
+  // el de «Entregado»: 'hoy', 'semana' o 'todo' (28-nov)
+  entregadoPeriodo?: string
+  // desde qué entrega se ve su lista desplegada, que tiene su propio scroll (28-nov)
+  entregadoDesde?: number
+  // de qué es la media de «La semana, día a día»: 'mes', 'trimestre' o 'ano' (28-nov)
+  semanaMedia?: string
 }
 export type Datos = {
   ahora: number
@@ -157,7 +183,15 @@ export type Datos = {
   plan: string[]
   aviso: string
   ui: Ui
+  // la clave de cada sesión por cada id con que se ha abierto
+  claves?: Record<string, string>
 }
+// La sesión de este panel, con su nombre en el cian de lo elegido en las pestañas de todas (Doc, Decisión, Trabajador y
+// Cuota; 28-nov: «que te marque con otro color de letra… la sesión actual»): por su id o, si es otro id de la
+// misma sesión de la app (la reabre con otro, o tras /clear), por su clave
+export const esEsta = (d: Datos, id: string) =>
+  !!d.yo && (id === d.yo.id || (!!d.claves && (d.claves[id] ?? id) === (d.claves[d.yo.id] ?? d.yo.id)))
+export const COLOR_ESTA = T.acento
 export type Acciones = {
   ui: <K extends keyof Ui>(clave: K, valor: Ui[K]) => void
   alterna: (clave: string) => void
@@ -166,7 +200,6 @@ export type Acciones = {
   abreSesion: (f: Ficha) => void
   abreRuta: (ruta: string, comoRun?: boolean) => void
   abreCarpeta: (ruta: string) => void
-  limpiaEntregas: () => void
   avisa: (f: Ficha, texto: string) => void
   elige: (id: string, i: number, k: number) => void
   texto: (clave: string, valor: string) => void

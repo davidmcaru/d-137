@@ -31,28 +31,43 @@ export async function leeAsignado($: any, clave: string): Promise<Asignado | nul
     return null
   }
 }
+// Lo ya leído de cada archivo (leeAsignados), con su fecha y su tamaño; lo que escribe esta sesión se vuelve a leer
+const yaLeidos = new Map<string, { marca: string; a: Asignado | null }>()
 export async function guardaAsignado($: any, a: Asignado) {
+  yaLeidos.delete(archivoDe(a.clave))
   await $.fs.write(`${await dirReparto($)}/${archivoDe(a.clave)}`, JSON.stringify(a))
 }
-// Los de todas las sesiones que han tenido uno, existan o no
+// Los de todas las sesiones que han tenido uno, existan o no. Lo que no ha cambiado desde la última vez (su fecha y su
+// tamaño) no se vuelve a leer: el latido de cada sesión lo mira cada 30 s, y son tantos como sesiones ha habido (la
+// revisión del 28-nov: 81, y crecen)
 export async function leeAsignados($: any): Promise<Asignado[]> {
   const dir = await dirReparto($)
-  let lista: { name: string; kind: string }[] = []
+  let lista: { name: string; kind: string; mtimeMs?: number; size?: number }[] = []
   try {
     lista = await $.fs.list(dir)
   } catch {
     return []
   }
   const out: Asignado[] = []
+  const vistos = new Set<string>()
   for (const f of lista) {
     if (f.kind !== 'file' || !f.name.endsWith('.json')) continue
+    const marca = typeof f.mtimeMs === 'number' ? `${dir}|${f.mtimeMs}|${f.size ?? ''}` : ''
+    vistos.add(f.name)
+    const ya = yaLeidos.get(f.name)
+    if (marca && ya?.marca === marca) {
+      if (ya.a) out.push(ya.a)
+      continue
+    }
     try {
       const a = valido(JSON.parse(await $.fs.read(`${dir}/${f.name}`)))
+      if (marca) yaLeidos.set(f.name, { marca, a })
       if (a) out.push(a)
     } catch {
       // uno a medio escribir: el latido siguiente lo lee entero
     }
   }
+  for (const k of [...yaLeidos.keys()]) if (!vistos.has(k)) yaLeidos.delete(k)
   return out
 }
 

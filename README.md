@@ -42,7 +42,8 @@ pregunta.
 El contexto que lleva gastado, los pasos de su tarea, lo que ha gastado hoy y la sesión entera, en un bloque de 3 × 3:
 cuánto lleva abierta y trabajando, lo que habría costado por la API, sus tokens y lo que hay sin commit (o, sin git, los
 archivos que ha tocado). Debajo, las sesiones de su mismo repo (o de su misma rama, o las que empiezan igual de nombre:
-lo eliges al instalarlo), lo que corre en ellas y lo que te ha entregado, para abrirlo con un clic.
+lo eliges al instalarlo), lo que corre en ellas y lo que te ha entregado (hoy, esta semana o todo), para abrirlo con un
+clic.
 
 <img src="Capturas/pestana-sesion.png" alt="La pestaña Sesión: el personaje de esta sesión con su contexto, sus pasos, lo gastado hoy y el bloque de 3 × 3" width="580">
 
@@ -70,7 +71,8 @@ terminal o páralo. Y lo que han tardado y gastado los subagentes.
 ### Cuota: ¿cuánto me queda?
 
 La cuota: la semana, hoy y las 5 horas, si vas por encima o por debajo del ritmo de la semana, lo que gasta cada sesión
-(en %, en tokens o en dólares) y a qué horas lo usas.
+(en %, en tokens o en dólares), a qué horas lo usas (en el último año, el último mes o esta semana, cada casilla con
+su detalle) y lo que ha hecho cada una.
 
 <img src="Capturas/pestana-cuota.png" alt="La pestaña Cuota: la semana, hoy y las 5 horas con lo que sobra, y el mapa de a qué horas lo usas" width="580">
 
@@ -88,6 +90,7 @@ La cuota: la semana, hoy y las 5 horas, si vas por encima o por debajo del ritmo
   push…), donde esté el cursor y sin mandarla; y «Mods», que deja `/reload-plugins` escrito en todas las sesiones
   abiertas, para recargar el mod con un Enter en cada una.
 - **Avisos** cuando otra sesión termina o te necesita.
+- **Tu sesión, a la vista**: la de este panel lleva su nombre en cian en todas las pestañas.
 - **Todo se queda en tu PC.** El mod no se conecta a nada: lee lo que Claude Code ya guarda en tu carpeta de usuario
   (`~/.claude`) y apunta lo suyo en `~/.claude/d-137`.
 
