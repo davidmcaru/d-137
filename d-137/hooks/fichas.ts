@@ -3,7 +3,7 @@
 // día (registro\<id>.json: lo que gastó y lo que hizo, aunque se cierre), su histórico (historico\<id>.json: lo de cada
 // día, sin caducar y aunque se borre) y la cuota de todas (cuota.json, que escribe una sola sesión). Las fichas de los
 // mods de antes se leen igual: lo que les falta sale vacío
-import type { CuotaGlobal, Ficha, Historico, Registro, Repo } from '../types'
+import type { CuotaGlobal, Ficha, HechosSesion, Historico, Registro, Repo } from '../types'
 import { porNombre } from './ajustes'
 
 // Los personajes que se reparten entre las sesiones (26-oct): los Martys y los de reserva, con su nombre. El de dos
@@ -201,8 +201,44 @@ export async function guardaHistorico($: any, h: Historico) {
   HISTORICOS.delete(`${h.id}.json`)
   await $.fs.write(`${await carpeta($)}/historico/${h.id}.json`, JSON.stringify(h))
 }
+// Lo hecho de cada sesión, sin caducar (d-137/hecho/<id>.json; desde el 1-dic, para «Lo hecho» por mes y por año): como
+// los históricos, se leen cada medio minuto, y el que no ha cambiado, de lo ya leído
+const HECHOS = new Map<string, { mtimeMs: number; h: HechosSesion }>()
+export async function leeHechos($: any): Promise<HechosSesion[]> {
+  const dir = `${await carpeta($)}/hecho`
+  let lista: { name: string; kind: string; mtimeMs: number }[] = []
+  try {
+    lista = await $.fs.list(dir)
+  } catch {
+    return []
+  }
+  const out: HechosSesion[] = []
+  for (const f of lista) {
+    if (f.kind !== 'file' || !f.name.endsWith('.json')) continue
+    const ya = HECHOS.get(f.name)
+    if (ya?.mtimeMs === f.mtimeMs) {
+      out.push(ya.h)
+      continue
+    }
+    try {
+      const h = JSON.parse(await $.fs.read(`${dir}/${f.name}`)) as HechosSesion
+      if (h && typeof h.id === 'string' && Array.isArray(h.hechos)) {
+        HECHOS.set(f.name, { mtimeMs: f.mtimeMs, h })
+        out.push(h)
+      }
+    } catch {
+      // uno a medio escribir: el de la última vez
+      if (ya) out.push(ya.h)
+    }
+  }
+  return out
+}
+export async function guardaHechos($: any, h: HechosSesion) {
+  HECHOS.delete(`${h.id}.json`)
+  await $.fs.write(`${await carpeta($)}/hecho/${h.id}.json`, JSON.stringify(h))
+}
 // (vacía si aún no hay archivo; null si lo hay y no se puede leer, a medio escribir o roto: entonces no se escribe encima,
-// que se perdería todo lo apuntado, ahora un año; la revisión del 28-nov)
+// que se perdería todo lo apuntado, desde el 1-dic sin límite; la revisión del 28-nov)
 export async function leeGlobal($: any): Promise<CuotaGlobal | null> {
   const ruta = `${await carpeta($)}/cuota.json`
   try {
@@ -218,16 +254,14 @@ export async function leeGlobal($: any): Promise<CuotaGlobal | null> {
     }
   }
 }
-// Un año y pico de días y de horas (hasta el 28-nov, 42 días: «Cuándo lo usas» tiene ahora la media del año), y los días
-// apartados que aún queden dentro
+// Todos los días y todas las horas, sin límite desde el 1-dic, para el histórico (hasta el 28-nov, 42 días, y hasta el
+// 1-dic, 400: unos 150 bytes por día, unos 55 KB al año), y los días apartados
 export async function guardaGlobal($: any, g: CuotaGlobal) {
-  const dias = Object.keys(g.dias).sort().slice(-400)
-  const horas = Object.keys(g.horas).sort().slice(-400)
-  const fuera = (g.fuera ?? []).filter(d => d >= (horas[0] ?? d))
+  const fuera = g.fuera ?? []
   await $.fs.write(`${await carpeta($)}/cuota.json`, JSON.stringify({
     ultimo: g.ultimo,
-    dias: Object.fromEntries(dias.map(d => [d, g.dias[d]])),
-    horas: Object.fromEntries(horas.map(d => [d, g.horas[d]])),
+    dias: g.dias,
+    horas: g.horas,
     ...(fuera.length ? { fuera } : {}),
   }))
 }

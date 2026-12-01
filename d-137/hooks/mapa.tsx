@@ -19,6 +19,11 @@ const Mapa: ClientModule<{ id: string }> = (props, surface) => {
       if (valia && dentro && izquierdo) surface.post({ mapa: props.id, x: e.fine?.x ?? e.x + 0.5, columnas: surface.columns })
     }
   })
+  // Desde el 1-dic, el clic deja el foco en esta zona: sus flechas recorren las casillas con la tarjeta abierta (las mueve
+  // register.tsx, con el ui.message)
+  surface.onKey(e => {
+    if (e.key === 'left' || e.key === 'right' || e.key === 'up' || e.key === 'down') surface.post({ mapaTecla: e.key, fila: props.id })
+  })
   const { Box } = surface.elements
   return <Box width="100%" height="100%" />
 }

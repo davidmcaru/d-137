@@ -67,16 +67,25 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   lleva esta versión del mod), ⧉ copia la dirección de un servidor y «Limpiar» quita los acabados.
 - **Cuota** (la cuota y el día): la semana, hoy y las 5 horas, y si te sobra o te falta para el ritmo de la semana;
   desplegada, la semana de la cuota día a día, de lunes a domingo, con «se renueva» donde cambia (si se renueva el
-  miércoles, el lunes y el martes son los que aún quedan, con lo que tocaría) y, en cada día, su media, con su cifra, la
-  del último mes, trimestre o año, según sus tres botones. Lo gastado por cada
+  miércoles, el lunes y el martes son los que aún quedan, con lo que tocaría; un día que ya ha llegado sin nada, con una
+  barra mínima y su «0,0») y, en cada día, su media, una raya ámbar,
+  la de todo el histórico, la del último año o la del último mes, según sus tres botones, con su cifra solo si se pulsa
+  el ojo de su derecha (por defecto, sin ella; las cifras de lo gastado y de lo que tocaría se ven siempre). Lo gastado por cada
   sesión desde que se renovó la semana, una fila por sesión de la app aunque la reabra con otro id, en dos barras (la de
   la semana y, debajo, la de hoy): plegado, las que han gastado hoy; desplegado, todas, y las cerradas, en gris; con el
   botón de la unidad: el %, los millones de tokens o los dólares a precio de la API. La semana empieza cuando se renueva la cuota:
   lo que diga Claude Code, en esta sesión o en otra, y, si nunca lo ha dicho, los lunes a las 0:00. Cuándo lo usas,
-  por horas, con «Año», «Mes» y «Semana»: la media del último año, la del último mes o lo de esta semana, entre semana
-  y en finde o, desplegado, cada día (en las medias, los días sin nada cuentan como cero; hoy, con «Año» y «Mes», la
-  media de ese día); a la derecha, lo del día entero, y una casilla pulsada abre su tarjeta, con esa hora y el día
-  entero en semana, mes y año, que otra casilla cambia por la suya y que se quita pulsando fuera. Y «Lo hecho»: lo que acabó esta sesión o todas, de hoy, de esta semana o todo.
+  por horas, con «Histórico», «Año», «Mes» y «Semana»: plegado, la semana y el finde enteros, con «Semana», lo que
+  llevas en esta semana de la cuota (juntos dan su %), y con los demás, una semana normal de todo el histórico, del
+  último año o del último mes; desplegado, cada día (en las medias, los días sin nada cuentan como cero; hoy, con los
+  tres primeros, la media de ese día). Con «Semana», una raya donde se renueva la cuota y, en verde, lo que te toca
+  gastar cada hora de aquí a esa raya para llegar al 100 %, según tu costumbre de las últimas 12 semanas y sin pasar
+  de tu máximo en una hora, y debajo, cómo acabarías a tu ritmo. A la derecha, lo del día entero, y una casilla
+  pulsada abre su tarjeta, con esa hora y el día entero en semana, mes, año e histórico (en una hora que aún no ha
+  llegado, lo que te toca y, con una raya azul, lo que sueles gastar a esa hora), que otra casilla cambia por la suya,
+  que se recorre con las flechas (izquierda y derecha, la hora; arriba y abajo, el día, dando la vuelta) y que se quita
+  con su equis o con un clic en cualquier otro sitio del panel. Y «Lo hecho»: lo que acabó esta sesión o todas, de hoy, de esta semana, de
+  este mes, de este año o todo.
 
 **La franja**, solo iconos pixelados, sin cajas: la cabeza de Doc (abre tu página o ejecuta tu `.cmd`, como con doble
 clic); Fotos, Música, Vídeos y Recortes, que escriben en la caja la skill que toca con la ruta entera de su documento
@@ -134,7 +143,7 @@ defecto.
   la de ese momento, para que dos que llegan a la vez no se pisen. La sesión que una bloqueada espera va por su id
   (`deId`), y en las fichas de antes, por su personaje.
 - **El registro del día** (`d-137/registro/<id>.json`): lo que costó y lo que acabó cada sesión cada día, aunque
-  ya esté cerrada, también hora a hora (para cortar la semana a la hora en que se renueva) y con sus tokens. Los dólares
+  ya esté cerrada, de los últimos nueve días, también hora a hora (para cortar la semana a la hora en que se renueva) y con sus tokens. Los dólares
   se apuntan a medida que sube el coste de la sesión (cada 30 s y al acabar cada turno): así lo de los subagentes, que el
   coste de la sesión ya suma, cuenta una sola vez. Al reabrir una sesión su coste sale a cero y enseguida vuelve a lo que
   llevaba, y eso no se apunta. Los tokens salen de su transcripción
@@ -157,12 +166,16 @@ defecto.
   arrastra), así que aquella no cuenta aparte. El coste de cada día es su parte del de la sesión, por lo que pesa, y no
   lo apuntado por días, que solo recuerda nueve. Las que no llegaron a tener el mod no tienen coste: se estima de lo que
   pesa lo suyo, a lo que vale en las demás, y lleva «≈». La ficha de Todas y el informe suman de aquí.
+- **Lo hecho, sin caducar** (`d-137/hecho/<id>.json`): lo que acabó cada sesión, con su hora, su personaje y su rótulo,
+  para «Lo hecho» por mes, por año y todo, que el registro solo recuerda nueve días. Lo pasa del registro, cada medio
+  minuto, solo la sesión que lleva la cuota, y «Lo hecho» junta el registro y esto, cada cosa una vez.
 - **Los subagentes**: sus turnos también pasan por `turn.start` y `turn.complete` (con su `agentId`), y no tocan el
   estado, los pasos ni el plan de la sesión.
 - **La cuota de todas** (`d-137/cuota.json`): la lleva una sola sesión, la que llegó antes: apunta el % de la
   semana al empezar y al acabar cada día y lo gastado en cada hora, con la lectura más nueva de todas. Una lectura de
   otra ventana que no es la semana siguiente (otra cuenta, o la misma con otra hora de renovación) no apunta nada:
-  vuelve a empezar desde ahí. Guarda 400 días, y los días con datos falsos se pueden apartar en `fuera`, una lista de
+  vuelve a empezar desde ahí. Guarda todos los días, sin límite, para el histórico (unos 55 KB al año), y los días con
+  datos falsos se pueden apartar en `fuera`, una lista de
   fechas: no cuentan en las medias. No cuentan tampoco la lectura de una ventana que ya acabó ni la de una más vieja
   mientras la nueva siga llegando; y si el archivo está y no se puede leer, no se escribe encima.
 - **Lo entregado** (`d-137/entregado/<clave>.json`, `hooks/entregado.ts`): cada sesión guarda lo suyo por la clave

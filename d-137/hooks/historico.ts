@@ -3,7 +3,7 @@
 // se lleva sus transcripciones; esto se queda. Cada sesión guarda lo suyo al leer sus transcripciones, y las que no pueden
 // (las de antes de esto, las borradas) las lee o las saca de su registro la que lleva la cuota (register.tsx). Aquí, sin
 // dibujar nada, lo que se guarda y las cuentas
-import type { Cuenta, DiaHistorico, DiaRegistro, Historico, Registro, TotalesHistorico } from '../types'
+import type { Cuenta, DiaHistorico, DiaRegistro, HechosSesion, Historico, Registro, TotalesHistorico } from '../types'
 import { diaDe } from './fichas'
 import type { Analisis } from './sesion'
 
@@ -211,5 +211,19 @@ export function totalesDe(todas: Historico[], ahora: number, vivas: Set<string>)
     n: hs.length, desde: Math.min(...hs.map(h => h.inicio)), abierta: total('abierta'), activa: total('activa'), usd: total('usd'),
     tok: total('tok'), archivos: total('archivos'), maxT: mayor('maxT'), maxUsd: mayor('maxUsd'), maxTok: mayor('maxTok'),
     estimado: meses.some(m => m.estimado),
+  }
+}
+
+// Lo hecho de un registro, en lo guardado sin caducar (hecho/<id>.json; desde el 1-dic, para «Lo hecho» por mes y por año,
+// que el registro solo recuerda nueve días): lo que aún no estaba, por su hora y su texto, de más viejo a más nuevo, con su
+// personaje y su rótulo al día. Sin nada que cambiar, null (también si no hay nada hecho y aún no hay archivo)
+export function juntaHechos(previo: HechosSesion | null, r: Registro): HechosSesion | null {
+  const ya = new Set((previo?.hechos ?? []).map(h => `${h.t}|${h.texto}`))
+  const nuevos = Object.values(r.dias).flatMap(x => x.hechos ?? []).filter(h => !ya.has(`${h.t}|${h.texto}`))
+  const igual = !!previo && previo.tag === r.tag && previo.rotulo === r.rotulo && (previo.nombre ?? '') === (r.nombre ?? '')
+  if (!nuevos.length && (igual || !previo)) return null
+  return {
+    id: r.id, tag: r.tag, rotulo: r.rotulo, ...(r.nombre ? { nombre: r.nombre } : {}),
+    hechos: [...(previo?.hechos ?? []), ...nuevos].sort((a, b) => a.t - b.t),
   }
 }

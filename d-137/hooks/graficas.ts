@@ -85,8 +85,11 @@ export function tramoCascada(desde: number, hasta: number, t0: number, t1: numbe
 
 // La semana, día a día (de lunes a domingo): una barra por día, con lo gastado encima; la media de ese día, una raya
 // ámbar; en los que faltan, lo que tocaría para acabar cerca del 100 %, en verde y a trazos; y donde la cuota se
-// renueva, una raya vertical a trazos con «se renueva»
-export function semanaSvg(dias: DiaSemana[], ancho: number): string {
+// renueva, una raya vertical a trazos con «se renueva». `cifrasMedia`: si se ven las cifras de la media, con el ojo de
+// sus botones (1-dic); sin ellas, la raya ámbar sigue, y las cifras de las barras se quedan donde estaban, para que
+// no salten al pulsarlo
+export function semanaSvg(dias: DiaSemana[], ancho: number, o: { cifrasMedia?: boolean } = {}): string {
+  const cifrasMedia = o.cifrasMedia !== false
   const alto = 140
   const base = 118
   const arriba = 22
@@ -122,7 +125,8 @@ export function semanaSvg(dias: DiaSemana[], ancho: number): string {
       const cabeAbajo = debajo <= base - 2
       if (yy !== null && ym > yy - 19 && ym < yy - 1) {
         if (cabeArriba && cabeAbajo) [yt, yc] = [encima, debajo]
-        else if (cabeAbajo) [yt, yc] = [debajo, debajo + 13]
+        // (sin la cifra de la media, la de la barra ocupa su sitio, justo debajo de la raya, sin dejar el hueco)
+        else if (cabeAbajo) [yt, yc] = [debajo, cifrasMedia ? debajo + 13 : debajo]
         else [yt, yc] = [encima - 13, encima]
       } else yt = (choca(encima) || !cabeArriba) && cabeAbajo ? debajo : encima
     }
@@ -133,7 +137,9 @@ export function semanaSvg(dias: DiaSemana[], ancho: number): string {
     if (yy !== null && yc !== null && (d.valor !== null || d.toca !== null)) {
       const esValor = d.valor !== null
       const texto = n1((esValor ? d.valor : d.toca) as number)
-      s += `<rect x="${x.toFixed(1)}" y="${yy.toFixed(1)}" width="${bw.toFixed(1)}" height="${(base - yy).toFixed(1)}" rx="3" ` +
+      // (un día sin nada, una barra mínima, para que se vea que cuenta; 1-dic)
+      const minima = esValor && base - yy < 3
+      s += `<rect x="${x.toFixed(1)}" y="${(minima ? base - 3 : yy).toFixed(1)}" width="${bw.toFixed(1)}" height="${(minima ? 3 : base - yy).toFixed(1)}" rx="${minima ? 1.5 : 3}" ` +
         (esValor ? `fill="${d.hoy ? '#9fe3ff' : '#6b6b67'}"/>` : 'fill="rgba(87,194,122,0.10)"/>' + aTrazos(x, yy, bw, base - yy, '#57c27a'))
       if (yc > yy - 2) s += fondo(yc, texto, 6.2)
       s += `<text x="${cx.toFixed(1)}" y="${yc.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" ` +
@@ -142,9 +148,11 @@ export function semanaSvg(dias: DiaSemana[], ancho: number): string {
     if (d.media !== null && ym !== null && yt !== null) {
       const texto = n1(d.media)
       s += `<rect x="${(x - 4).toFixed(1)}" y="${(ym - 1).toFixed(1)}" width="${(bw + 8).toFixed(1)}" height="2" fill="#e2b93b"/>`
-      s += fondo(yt + 1, texto, 5.6)
-      s += `<text x="${cx.toFixed(1)}" y="${yt.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#e2b93b" ` +
-        `font-family="${LETRA}">${texto}</text>`
+      if (cifrasMedia) {
+        s += fondo(yt + 1, texto, 5.6)
+        s += `<text x="${cx.toFixed(1)}" y="${yt.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#e2b93b" ` +
+          `font-family="${LETRA}">${texto}</text>`
+      }
     }
     s += `<text x="${cx.toFixed(1)}" y="${base + 16}" text-anchor="middle" font-size="11" ` +
       `fill="${d.hoy ? '#e8e6e3' : TEXTO}" font-weight="${d.hoy ? 700 : 400}" font-family="${LETRA}">${d.nombre}</text>`
@@ -161,21 +169,42 @@ export const cuadroTrazos = () => `<svg xmlns="http://www.w3.org/2000/svg" viewB
 // cuatro grises relativos a la hora que más, y un pico, aunque fuera falso, apagaba todo lo demás); cada fila, en su caja,
 // con sus 24 casillas en un dibujo, que se pulsan (portales.tsx), y lo de ese día al final, en su texto
 export const ESCALA_HORAS = [0.25, 0.75, 1.5, 3]
-export const COLORES_HORAS = ['#3a3a37', '#1f4253', '#26607c', '#2f86ab', '#4fb1d8', '#a8e6ff']
+// De oscuro, lo poco, a claro, lo mucho; lo de menos, casi del gris de las casillas vacías (1-dic)
+export const COLORES_HORAS = ['#3a3a37', '#33464f', '#2c5a70', '#2f86ab', '#4fb1d8', '#a8e6ff']
 export const colorHora = (v: number) => COLORES_HORAS[v <= 0 ? 0 : 1 + ESCALA_HORAS.filter(u => v > u).length] ?? '#3a3a37'
 export const ALTO_HORAS = 14
+// Lo que te toca en una hora (1-dic), en verde y sin borde, como los azules: de oscuro, casi del gris, lo poco, a claro, lo
+// mucho; cada casilla, por su parte de lo que más te toca (`max`), para que se distingan aunque todas sean parecidas (con la
+// escala de los azules, casi todas salían del mismo tono, y su borde claro tapaba el relleno)
+export const COLORES_TOCA = ['#2c3a30', '#344a3b', '#2f6a45', '#3a9a5c', '#5cc77f', '#a6ecbd']
+export const colorToca = (v: number, max = 0) =>
+  COLORES_TOCA[v <= 0 ? 0 : max > 0 ? 1 + [0.2, 0.4, 0.6, 0.8].filter(u => v / max > u).length : 1 + ESCALA_HORAS.filter(u => v > u).length] ??
+    '#2c3a30'
 // Las 24 casillas de una fila, de `celda` px cada una: la de ahora, con su borde blanco; la pulsada, con el cian; un día que
-// aún no ha llegado, solo los bordes
-export function filaHorasSvg(valores: number[] | null, celda: number, o: { ahora?: number; sel?: number } = {}): string {
-  const al = ALTO_HORAS
+// aún no ha llegado, solo los bordes. Desde el 1-dic: el color, el de un día (`dias`: cuántos suma la fila); lo que te toca,
+// en verde (`toca`, por su parte de `maxToca`); donde se renueva la cuota, una raya a trazos antes de esa hora (`renueva`);
+// y su alto (`alto`), que crece con las casillas en un panel ancho. La de ahora y la pulsada, con un hueco entre su borde y
+// su color, para que el borde se vea también en las claras
+export function filaHorasSvg(valores: number[] | null, celda: number, o: { ahora?: number; sel?: number; dias?: number;
+  toca?: (number | null)[]; renueva?: number; maxToca?: number; alto?: number } = {}): string {
+  const al = o.alto ?? ALTO_HORAS
+  const n = Math.max(1, o.dias ?? 1)
   let s = ''
   for (let h = 0; h < 24; h += 1) {
     const x = h * celda
-    s += valores
-      ? `<rect x="${x + 1}" y="1" width="${celda - 2}" height="${al - 2}" rx="2" fill="${colorHora(valores[h] ?? 0)}"/>`
-      : `<rect x="${x + 1.5}" y="1.5" width="${celda - 3}" height="${al - 3}" rx="2" fill="none" stroke="#3a3a37"/>`
+    const t = o.toca?.[h]
+    const d = h === o.sel || h === o.ahora ? 2.5 : 1
+    s += typeof t === 'number'
+      ? `<rect x="${x + d}" y="${d}" width="${celda - 2 * d}" height="${al - 2 * d}" rx="2" fill="${colorToca(t, o.maxToca)}"/>`
+      : valores
+        ? `<rect x="${x + d}" y="${d}" width="${celda - 2 * d}" height="${al - 2 * d}" rx="2" fill="${colorHora((valores[h] ?? 0) / n)}"/>`
+        : `<rect x="${x + 1.5}" y="1.5" width="${celda - 3}" height="${al - 3}" rx="2" fill="none" stroke="#3a3a37"/>`
     if (h === o.sel) s += `<rect x="${x + 0.75}" y="0.75" width="${celda - 1.5}" height="${al - 1.5}" rx="2.5" fill="none" stroke="#bdf0ff" stroke-width="1.5"/>`
     else if (h === o.ahora) s += `<rect x="${x + 0.75}" y="0.75" width="${celda - 1.5}" height="${al - 1.5}" rx="2.5" fill="none" stroke="#f5f4ef" stroke-width="1.2"/>`
+  }
+  if (typeof o.renueva === 'number') {
+    const xr = (o.renueva * celda - 0.75).toFixed(1)
+    for (let yy = 0; yy < al; yy += 4) s += `<rect x="${xr}" y="${yy}" width="1.5" height="2.5" fill="#e8e6e3"/>`
   }
   const w = 24 * celda
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${al}" viewBox="0 0 ${w} ${al}">${s}</svg>`
@@ -196,34 +225,55 @@ export function escalaHorasSvg(): string {
 }
 
 // La tarjeta de una casilla pulsada («una tarjeta que sale y se quita al clicar fuera, con las
-// cosas más visuales, sin texto fuera»): lo de esa hora y lo del día entero, cada uno con sus tres barras (la
-// semana, el mes y el año), a escala de la más larga; el modo que se ve, en blanco. `ancho`, lo que mide por dentro
-export type Tres = { ano: number | null; mes: number | null; semana: number | null }
-const MODOS: ['semana' | 'mes' | 'ano', string][] = [['semana', 'Semana'], ['mes', 'Mes'], ['ano', 'Año']]
-const COLOR_MODO: Record<string, string> = { semana: '#a8e6ff', mes: '#4fb1d8', ano: '#2f86ab' }
+// cosas más visuales, sin texto fuera»): lo de esa hora y lo del día entero, cada uno con sus barras (la semana, el mes,
+// el año y, desde el 1-dic, el histórico), a escala de la más larga; el modo que se ve, en blanco. `ancho`, lo que mide
+// por dentro
+export type Tres = { historico: number | null; ano: number | null; mes: number | null; semana: number | null }
+const MODOS: ['semana' | 'mes' | 'ano' | 'historico', string][] = [['semana', 'Semana'], ['mes', 'Mes'], ['ano', 'Año'], ['historico', 'Histórico']]
+const COLOR_MODO: Record<string, string> = { semana: '#a8e6ff', mes: '#4fb1d8', ano: '#2f86ab', historico: '#26607c' }
 const txt = (x: number, y: number, t: string, o: { tam?: number; color?: string; peso?: number; ancla?: string } = {}) =>
   `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${o.tam ?? 11}" font-weight="${o.peso ?? 400}" fill="${o.color ?? '#c3c1b8'}" ` +
   `text-anchor="${o.ancla ?? 'start'}" font-family="${LETRA}">${t}</text>`
-export function barrasCasillaSvg(hora: Tres, dia: Tres, modo: string, ancho: number): { svg: string; w: number; h: number } {
+// Desde el 1-dic: `queDia`, lo del segundo grupo («El día entero», o, plegado, «De lunes a viernes» y «Sábado y domingo»); y en
+// una hora que aún no ha llegado, con «Semana», lo que te toca, en verde y en la fila de la semana de «Esta hora», que si no
+// iría vacía (1-dic; antes, en una línea encima, con lo que sueles gastar a esa hora), y lo que
+// sueles, una raya azul en esa barra, en su misma escala: si te toca menos de lo que sueles, el verde no llega a la raya
+// (1-dic)
+export const AZUL_SUELE = '#a8e6ff'
+export function barrasCasillaSvg(hora: Tres, dia: Tres, modo: string, ancho: number,
+  o: { queDia?: string; toca?: number; suele?: number } = {}): { svg: string; w: number; h: number } {
   const W = Math.max(180, Math.round(ancho))
-  const izq = 50
+  const izq = 60
   const der = 44
+  const largo = W - izq - der
+  const VERDE = '#57c27a'
   let s = ''
-  const grupo = (y: number, que: string, t: Tres) => {
+  const grupo = (y: number, que: string, t: Tres, toca?: number, suele?: number) => {
     s += txt(0, y + 10, que, { tam: 11, peso: 700, color: '#f5f4ef' })
-    const max = Math.max(0.01, ...MODOS.map(([m]) => t[m] ?? 0))
+    const verde = (m: string) => m === 'semana' && typeof toca === 'number'
+    const valor = (m: keyof Tres) => (verde(m) ? (toca as number) : t[m])
+    const raya = typeof toca === 'number' && typeof suele === 'number' ? suele : null
+    const max = Math.max(0.01, raya ?? 0, ...MODOS.map(([m]) => valor(m) ?? 0))
     MODOS.forEach(([m, nombre], i) => {
       const yy = y + 16 + i * 15
-      const val = t[m]
-      s += txt(0, yy + 9, nombre, { tam: 10.5, color: m === modo ? '#f5f4ef' : '#8e8c85', peso: m === modo ? 600 : 400 })
-      s += `<rect x="${izq}" y="${yy + 1}" width="${W - izq - der}" height="9" rx="4.5" fill="#3a3a37"/>`
-      if (val) s += `<rect x="${izq}" y="${yy + 1}" width="${Math.max(9, ((W - izq - der) * val) / max).toFixed(1)}" height="9" rx="4.5" fill="${COLOR_MODO[m]}"/>`
-      s += txt(W, yy + 9.5, val === null ? '—' : `${n1(val)} %`, { tam: 11, peso: 700, color: '#f5f4ef', ancla: 'end' })
+      const val = valor(m)
+      const v = verde(m)
+      s += txt(0, yy + 9, v ? 'Te toca' : nombre, { tam: 10.5, color: v ? VERDE : m === modo ? '#f5f4ef' : '#8e8c85', peso: m === modo ? 600 : 400 })
+      s += `<rect x="${izq}" y="${yy + 1}" width="${largo}" height="9" rx="4.5" fill="#3a3a37"/>`
+      if (val) s += `<rect x="${izq}" y="${yy + 1}" width="${Math.max(9, (largo * val) / max).toFixed(1)}" height="9" rx="4.5" fill="${v ? VERDE : COLOR_MODO[m]}"/>`
+      if (v && raya !== null) {
+        // la raya, con un borde del color de la tarjeta, para que se vea encima del verde y de la barra vacía
+        const xr = Math.min(izq + largo - 1, Math.max(izq + 1, izq + (largo * raya) / max))
+        s += `<rect x="${(xr - 2).toFixed(1)}" y="${yy - 2}" width="4" height="15" rx="1.5" fill="${T.tarjeta}"/>` +
+          `<rect x="${(xr - 1).toFixed(1)}" y="${yy - 1}" width="2" height="13" rx="1" fill="${AZUL_SUELE}"/>`
+      }
+      s += txt(W, yy + 9.5, val === null ? '—' : `${n1(val)} %`, { tam: 11, peso: 700, color: v ? VERDE : '#f5f4ef', ancla: 'end' })
     })
   }
-  grupo(0, 'Esta hora', hora)
-  grupo(66, 'El día entero', dia)
-  const h = 130
+  const paso = 16 + MODOS.length * 15 + 5
+  grupo(0, 'Esta hora', hora, o.toca, o.suele)
+  grupo(paso, o.queDia ?? 'El día entero', dia)
+  const h = paso * 2 - 2
   return { svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 -2 ${W} ${h}">${s}</svg>`, w: W, h }
 }
 

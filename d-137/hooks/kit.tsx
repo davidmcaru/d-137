@@ -333,6 +333,10 @@ export function etiqueta(el: El, key: string, texto: string, color: string, o: {
 
 // Un filtro (los de Activo: «Activos · 6», «Acabados · 5» y los tipos): con borde fino; el puesto, con el fondo y el
 // borde de su color
+// Lo que mide un filtro, y una fila de ellos con su hueco (gap «xs», 7 px): para saber si caben donde van (1-dic)
+export const anchoFiltro = (o: { texto?: string; icono?: string }) =>
+  Math.round(9 + (o.icono ? 13 : 0) + (o.icono && o.texto ? 5 : 0) + (o.texto ? anchoTexto(o.texto, 12.5, true) : 0) + 9)
+export const anchoFiltros = (l: { texto?: string; icono?: string }[]) => l.reduce((s, x) => s + anchoFiltro(x), 0) + Math.max(0, l.length - 1) * 7
 export function filtro(el: El, key: string, o: { texto?: string; icono?: string; color?: string; activo: boolean },
   alPulsar: () => void): RenderElement {
   const { Button, Svg } = el
@@ -343,8 +347,7 @@ export function filtro(el: El, key: string, o: { texto?: string; icono?: string;
   const al = 26
   const tam = 12.5
   const iw = o.icono ? 13 : 0
-  const tw = o.texto ? anchoTexto(o.texto, tam, true) : 0
-  const w = Math.round(9 + iw + (o.icono && o.texto ? 5 : 0) + tw + 9)
+  const w = anchoFiltro(o)
   const [fondo, borde, tinta] = o.activo ? [`${color}29`, `${color}99`, color] : ['#00000000', o.color ? `${color}66` : T.borde, o.color ? color : T.t2]
   let s = `<rect x="0.5" y="0.5" width="${w - 1}" height="${al - 1}" rx="7" fill="${fondo}" stroke="${borde}"/>`
   if (o.icono) s += icono(o.icono, 9, (al - 13) / 2, 13, tinta, 2.3)

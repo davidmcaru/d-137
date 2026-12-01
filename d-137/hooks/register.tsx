@@ -10,8 +10,8 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type {
-  Asignado, Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, Historico, Mandada, Paso, Pestana, Registro, Reparto, Tarea,
-  TotalesHistorico,
+  Asignado, Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, HechosSesion, Historico, Mandada, Paso, Pestana, Registro, Reparto,
+  Tarea, TotalesHistorico,
 } from '../types'
 import { AJUSTES, leeAjustes } from './ajustes'
 import { ANALIZAR, ANALIZAR_PRO, PANEL } from './atajos'
@@ -19,11 +19,11 @@ import { apunta, llevaLaCuota, mejorLectura, puntosPorDolar, ventanaSemana } fro
 import type { Acciones, Datos } from './comun'
 import { decisionesDe, DESPLEGADOS, letra, sinToque, TOQUES, vistaPasos } from './comun'
 import {
-  carpeta, casa, datosSesion, diaDe, enlaceDe, guarda, guardaGlobal, guardaHistorico, guardaRegistro, idsEscritorio, leeGlobal,
-  leeHistoricos, leeRegistros, leeTodas, migra, nombreDe, nombreTag, norm, repoDe, rotuloDe, TAGS,
+  carpeta, casa, datosSesion, diaDe, enlaceDe, guarda, guardaGlobal, guardaHechos, guardaHistorico, guardaRegistro, idsEscritorio,
+  leeGlobal, leeHechos, leeHistoricos, leeRegistros, leeTodas, migra, nombreDe, nombreTag, norm, repoDe, rotuloDe, TAGS,
 } from './fichas'
 import { delPeriodo, desplaza, guardaEntregado, juntaEntregas, leeEntregado } from './entregado'
-import { estaSemana, esteMes, historicoDe, mesesDe, totalesDe } from './historico'
+import { estaSemana, esteMes, historicoDe, juntaHechos, mesesDe, totalesDe } from './historico'
 import { informeHtml, informeTexto } from './informe'
 import { pendientesDe, respuestaDe } from './pajaro'
 import {
@@ -79,6 +79,8 @@ const global = atom({ plugin: 'd-137', key: 'global' } as const, { dias: {}, hor
 const historico = atom({ plugin: 'd-137', key: 'historico' } as const, null as TotalesHistorico | null)
 const historicoSemana = atom({ plugin: 'd-137', key: 'historicoSemana' } as const, null as TotalesHistorico | null)
 const historicoTodo = atom({ plugin: 'd-137', key: 'historicoTodo' } as const, null as TotalesHistorico | null)
+// Lo hecho de cada sesión, sin caducar, para «Lo hecho» de Cuota por mes y por año (1-dic)
+const hechosGuardados = atom({ plugin: 'd-137', key: 'hechosGuardados' } as const, [] as HechosSesion[])
 // Cuántas sesiones tienen cada personaje (reparto.ts), para el selector
 const reparto = atom({ plugin: 'd-137', key: 'reparto' } as const, null as Reparto | null)
 // Lo de la vista: la pestaña, lo desplegado, lo pulsado y lo elegido en Decisión (por defecto, todo plegado)
@@ -108,8 +110,12 @@ const entregadoPeriodo = atom({ plugin: 'd-137', key: 'entregadoPeriodo' } as co
 const entregadoDesde = atom({ plugin: 'd-137', key: 'entregadoDesde' } as const, 0)
 // De qué es la media de «La semana, día a día», con sus tres botones (28-nov: «mes, trimestre y año»)
 const semanaMedia = atom({ plugin: 'd-137', key: 'semanaMedia' } as const, 'mes')
+// Si se ven las cifras de esa media, con el ojo a la derecha de sus botones; por defecto, no (1-dic)
+const semanaCifras = atom({ plugin: 'd-137', key: 'semanaCifras' } as const, false)
 // La casilla pulsada de «Cuándo lo usas» (28-nov)
 const horaSel = atom({ plugin: 'd-137', key: 'horaSel' } as const, null as { fila: string; hora: number } | null)
+// las filas de «Cuándo lo usas», en su orden: plegado y desplegado (portales.tsx; calculos.ts, horasDe), para las flechas
+const ORDEN_CU = [['entre', 'finde', 'hoy'], ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']]
 const confirma = atom({ plugin: 'd-137', key: 'confirma' } as const, '')
 // El menú abierto de la franja: Más, Commit o ninguno
 const franjaMenu = atom({ plugin: 'd-137', key: 'franjaMenu' } as const, null as string | null)
@@ -644,6 +650,26 @@ async function abiertas($: any): Promise<Ficha[]> {
   const yo = await read($, ficha)
   return [...(yo ? [yo] : []), ...(await read($, otras))]
 }
+// Lo hecho, sin caducar (1-dic: «Lo hecho» de Cuota, por mes y por año):
+// lo que traen los registros, que solo recuerdan nueve días, pasa a hecho/<id>.json, también lo de las sesiones que aún
+// llevan el mod de antes. Lo escribe solo la que lleva la cuota, para que dos no escriban a la vez; las demás lo leen
+async function alDiaHechos($: any, regs: Registro[]) {
+  let hs = await leeHechos($)
+  const yo = await read($, ficha)
+  if (yo && llevaLaCuota(yo, [yo, ...(await read($, otras))])) {
+    const porId = new Map(hs.map(h => [h.id, h]))
+    let cambia = false
+    for (const r of regs) {
+      const nuevo = juntaHechos(porId.get(r.id) ?? null, r)
+      if (!nuevo) continue
+      await guardaHechos($, nuevo)
+      porId.set(r.id, nuevo)
+      cambia = true
+    }
+    if (cambia) hs = [...porId.values()]
+  }
+  await update($, hechosGuardados, () => hs)
+}
 // Lo de todas las sesiones para la ficha de Doc: este mes, del día 1 a hoy; esta semana de la cuota, desde que se
 // renovó (con su hora); y todo
 async function alDiaHistorico($: any) {
@@ -1152,6 +1178,7 @@ function acciones($: any): Acciones {
         break
       case 'entregadoDesde': void update($, entregadoDesde, () => Math.max(0, Number(v) || 0)); break
       case 'semanaMedia': void update($, semanaMedia, () => String(v)); break
+      case 'semanaCifras': void update($, semanaCifras, () => v === true); break
       case 'horaSel': void update($, horaSel, () => v as { fila: string; hora: number } | null); break
       case 'confirma': void update($, confirma, () => String(v)); break
       default: break
@@ -1378,18 +1405,18 @@ async function datos($: any, cols: number, surface = 'desktop'): Promise<Datos> 
     read($, tocaPaso), read($, elecciones), read($, mandadas), read($, vistos), read($, marchaVista), read($, marchaTipo),
     read($, cuandoModo), read($, diaModo), read($, unidad), read($, confirma), read($, periodo),
   ])
-  const [cla, dp, hs, ep, ed, sm] = await Promise.all([read($, claves), read($, diaPeriodo), read($, horaSel), read($, entregadoPeriodo),
-    read($, entregadoDesde), read($, semanaMedia)])
+  const [cla, dp, hs, ep, ed, sm, sc, hg] = await Promise.all([read($, claves), read($, diaPeriodo), read($, horaSel),
+    read($, entregadoPeriodo), read($, entregadoDesde), read($, semanaMedia), read($, semanaCifras), read($, hechosGuardados)])
   const ui: Datos['ui'] = {
     pestana: pe, abiertos: ab, repoSel: rs, elegida: el, filtro: fi, tocaSel: ts, tocaPaso: tp, elecciones: ec,
     mandadas: md, vistos: vi, marchaVista: mv, marchaTipo: mt, cuandoModo: cm, diaModo: dm, unidad: un, confirma: cf,
-    periodo: pr, diaPeriodo: dp, entregadoPeriodo: ep, entregadoDesde: ed, semanaMedia: sm, horaSel: hs, textos: TEXTOS,
+    periodo: pr, diaPeriodo: dp, entregadoPeriodo: ep, entregadoDesde: ed, semanaMedia: sm, semanaCifras: sc, horaSel: hs, textos: TEXTOS,
   }
   return {
     ahora: await $.clock.now(), cols, surface, yo, otras: resto, est, pasos: lista, t0, t1, hecho: loHecho, entregas: dado,
     gasto: g, marcha: tareas, cuota: cu, global: glo, registros: regs, historico: his, historicoSemana: hisS,
     historicoTodo: hisT, reparto: rep, plan: pl, aviso: msg, ui,
-    claves: cla,
+    claves: cla, hechos: hg,
   }
 }
 // El id con el que corre la sesión y cuándo se abrió su ficha: los cambia /clear, que sigue con otro id y sin session.start
@@ -1449,7 +1476,10 @@ async function arranca($: any, hereda?: { ficha: Ficha; clave: string | null }) 
   await refresca($)
   void alDiaRepo($)
   void alDiaCuota($)
-  void leeRegistros($).then(l => update($, registros, () => l))
+  void leeRegistros($).then(async l => {
+    await update($, registros, () => l)
+    await alDiaHechos($, l)
+  })
   void alDiaClaves($)
   void llevaCuota($)
   void alDiaSesion($, true)
@@ -1541,6 +1571,7 @@ export const register: Register = (on, opciones) => {
           ESCRITORIO = await idsEscritorio($)
           const l = await leeRegistros($)
           await update($, registros, () => l)
+          await alDiaHechos($, l)
           await alDiaClaves($)
           await cargaEntregado($)
           await llevaCuota($)
@@ -1887,7 +1918,8 @@ export const register: Register = (on, opciones) => {
 
   // El clic en una casilla entera (toque.tsx): lo que hace cada una, guardado al pintarla
   on('ui.message', async ($, e, next) => {
-    const d = e.data as { toque?: unknown; mapa?: unknown; x?: unknown; columnas?: unknown; lista?: unknown; dentro?: unknown } | null
+    const d = e.data as { toque?: unknown; mapa?: unknown; x?: unknown; columnas?: unknown; lista?: unknown; dentro?: unknown;
+      mapaTecla?: unknown } | null
     if (d && typeof d.toque === 'string') TOQUES.get(d.toque)?.()
     // el ratón entra o sale de una lista con su propio scroll (lista.tsx)
     if (d && typeof d.lista === 'string') listaBajo = d.dentro === true ? d.lista : listaBajo === d.lista ? null : listaBajo
@@ -1897,6 +1929,24 @@ export const register: Register = (on, opciones) => {
       const hora = Math.max(0, Math.min(23, Math.floor((Number(d.x) / Math.max(1, Number(d.columnas) || 1)) * 24)))
       await update($, horaSel, s => (s && s.fila === fila && s.hora === hora ? null : { fila, hora }))
       $.ui.invalidate('ui.render')
+    }
+    // con la tarjeta de una casilla abierta, las flechas (mapa.tsx): izquierda y derecha, la hora de antes y la de después
+    // (de la última de una fila a la primera de la siguiente); arriba y abajo, la fila de antes y la de después, dando la
+    // vuelta: del domingo, abajo, al lunes, y al revés (1-dic)
+    if (d && typeof d.mapaTecla === 'string') {
+      const s = await read($, horaSel)
+      const orden = s ? ORDEN_CU.find(o => o.includes(s.fila)) : undefined
+      if (s && orden) {
+        const i = orden.indexOf(s.fila)
+        const otra = (paso: number) => orden[(i + paso + orden.length) % orden.length] as string
+        const nueva = d.mapaTecla === 'up' ? { fila: otra(-1), hora: s.hora } : d.mapaTecla === 'down' ? { fila: otra(1), hora: s.hora }
+          : d.mapaTecla === 'left' ? (s.hora > 0 ? { fila: s.fila, hora: s.hora - 1 } : { fila: otra(-1), hora: 23 })
+            : d.mapaTecla === 'right' ? (s.hora < 23 ? { fila: s.fila, hora: s.hora + 1 } : { fila: otra(1), hora: 0 }) : null
+        if (nueva) {
+          await update($, horaSel, () => nueva)
+          $.ui.invalidate('ui.render')
+        }
+      }
     }
     return next(e)
   })
@@ -1919,9 +1969,9 @@ export const register: Register = (on, opciones) => {
     return next(e)
   })
   // La tarjeta de una casilla de «Cuándo lo usas» se quita al pulsar cualquier otra cosa del panel (28-nov: «se
-  // debería cerrar al clicar fuera, no al darle a la x»); los modos (Año, Mes y Semana) la dejan
+  // debería cerrar al clicar fuera, no al darle a la x»); los modos (Histórico, Año, Mes y Semana) la dejan
   on('ui.press', async ($, e, next) => {
-    if (e.requestId === PANE && !/^cu-(ano|mes|semana)$/.test(e.element) && (await read($, horaSel))) await update($, horaSel, () => null)
+    if (e.requestId === PANE && !/^cu-(historico|ano|mes|semana)$/.test(e.element) && (await read($, horaSel))) await update($, horaSel, () => null)
     return next(e)
   })
   // Si esa zona no carga en una superficie, se quita, y queda el botón del dibujo

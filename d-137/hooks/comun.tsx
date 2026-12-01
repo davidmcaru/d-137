@@ -6,7 +6,8 @@
 import type { RenderElement } from 'claude-code'
 
 import type {
-  Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, Mandada, Paso, Pestana, Registro, Reparto, Tarea, TotalesHistorico,
+  Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, HechosSesion, Mandada, Paso, Pestana, Registro, Reparto, Tarea,
+  TotalesHistorico,
 } from '../types'
 import { cuadritos, icono, marty as martyQuieto } from './dibujos'
 import { anchoTexto, boton, chip, esc, plegarK, separador, svgPulsable, T } from './kit'
@@ -157,6 +158,8 @@ export type Ui = {
   entregadoDesde?: number
   // de qué es la media de «La semana, día a día»: 'mes', 'trimestre' o 'ano' (28-nov)
   semanaMedia?: string
+  // si se ven las cifras de esa media, con el ojo de sus botones; por defecto, no (1-dic)
+  semanaCifras?: boolean
 }
 export type Datos = {
   ahora: number
@@ -185,6 +188,8 @@ export type Datos = {
   ui: Ui
   // la clave de cada sesión por cada id con que se ha abierto
   claves?: Record<string, string>
+  // lo hecho de cada sesión, sin caducar (para «Lo hecho» por mes y por año; 1-dic)
+  hechos?: HechosSesion[]
 }
 // La sesión de este panel, con su nombre en el cian de lo elegido en las pestañas de todas (Doc, Decisión, Trabajador y
 // Cuota; 28-nov: «que te marque con otro color de letra… la sesión actual»): por su id o, si es otro id de la
@@ -272,26 +277,43 @@ export function tarjeta(el: El, key: string, hijos: unknown[], o: { borde?: stri
 export function plegar(el: El, clave: string, abierto: boolean, a: Acciones): RenderElement {
   return plegarK(el, clave, abierto, () => a.alterna(clave))
 }
-// La cabecera de una tarjeta: icono, título y cuenta a la izquierda; lo suyo y el botón de plegar, a la derecha
+// La cabecera de una tarjeta: icono, título y cuenta a la izquierda; lo suyo y el botón de plegar, a la derecha. `tapa`:
+// una zona encima del título, para el clic que quita algo abierto (la tarjeta de una casilla de «Cuándo lo usas»; 1-dic)
+// Con `cols` y `anchoDerecha` (lo que mide lo de la derecha, en px), si eso no cabe en la fila junto al título (con unos
+// 80 px de él, como poco), va debajo, en su propia fila, y el botón de plegar sigue arriba a la derecha (1-dic:
+// en un panel estrecho, los botones se salían de la tarjeta)
+export const interiorTarjeta = (cols: number) => cols * 7.9 - 48
 export function cabecera(el: El, o: {
   key: string; icono?: string; titulo: string; cuenta?: string | number; fuerte?: boolean; derecha?: unknown;
-  plegable?: { clave: string; abierto: boolean; a: Acciones }
+  plegable?: { clave: string; abierto: boolean; a: Acciones }; tapa?: RenderElement | null; cols?: number; anchoDerecha?: number
 }): RenderElement {
   const { Box, Text } = el
+  const debajo = !!o.derecha && typeof o.cols === 'number' && typeof o.anchoDerecha === 'number' &&
+    (o.icono ? 13 + HUECO : 0) + 80 + HUECO + o.anchoDerecha + (o.plegable ? HUECO + PLEGAR : 0) > interiorTarjeta(o.cols)
   // el título, en su caja que encoge: si el panel es estrecho, se corta con «…» y no echa fuera lo de la derecha
   // (9-nov: en un panel estrecho se salían cosas)
-  return (
-    <Box key={o.key} flexDirection="row" alignItems="center" gap="xs">
+  const fila = (
+    <Box key={debajo ? `${o.key}-arriba` : o.key} flexDirection="row" alignItems="center" gap="xs">
       {o.icono ? ico(el, o.icono) : null}
-      <Box flexShrink={1} minWidth={0}>
+      <Box flexShrink={1} minWidth={0} position={o.tapa ? 'relative' : undefined}>
         <Text size="footnote" color={o.fuerte ? T.t1 : T.t3} weight={o.fuerte ? 'bold' : 'semibold'} wrap="truncate-end">
           {o.titulo}
           {o.cuenta !== undefined && o.cuenta !== '' ? <Text weight="bold" color={T.t1}>{` · ${o.cuenta}`}</Text> : null}
         </Text>
+        {o.tapa ?? null}
       </Box>
       <Box flexGrow={1} />
-      {o.derecha ?? null}
+      {/* (con `cols`, lo de la derecha no encoge en la fila del título: encoge el título; si no, sus botones, que pueden
+          partirse en dos líneas para cuando van debajo, se partirían ahí) */}
+      {debajo ? null : typeof o.cols === 'number' ? <Box flexShrink={0}>{o.derecha}</Box> : o.derecha ?? null}
       {o.plegable ? plegar(el, o.plegable.clave, o.plegable.abierto, o.plegable.a) : null}
+    </Box>
+  )
+  if (!debajo) return fila
+  return (
+    <Box key={o.key} flexDirection="column" gap="xs">
+      {fila}
+      <Box key={`${o.key}-abajo`} flexDirection="row">{o.derecha}</Box>
     </Box>
   )
 }

@@ -5,18 +5,21 @@ import type { RenderElement } from 'claude-code'
 
 import type { Cuota, Ficha } from '../types'
 import {
-  deEstaSemana, detalleHora, gastadoDesde, horasDe, porSesion, puntosPorDolar, ritmo, semanaDiaADia, usoDia, ventanaSemana,
+  deEstaSemana, detalleHora, gastadoDesde, horasDe, porSesion, puntosPorDolar, ritmo, semanaDiaADia, tocaHasta, usoDia,
+  ventanaSemana,
 } from './calculos'
-import type { FilaHoras, ModoHoras } from './calculos'
+import type { FilaHoras, ModoHoras, SemanaCuota } from './calculos'
 import type { Acciones, Datos, El } from './comun'
 import {
-  AMARILLO, cabecera, CIAN, COLOR_ESTA, corto, diaCorto, diaDicho, dibujo, dibujoLleno, dolares, esEsta, ficha, figuraEn, hora, ico, millones,
-  mini, pct, pct0, plural, tarjeta, VERDE,
+  AMARILLO, cabecera, CIAN, COLOR_ESTA, corto, diaCorto, diaDicho, dibujo, dibujoLleno, dolares, esEsta, ficha, figuraEn, hora, ico,
+  interiorTarjeta, millones, mini, pct, pct0, plural, tarjeta, VERDE,
 } from './comun'
 import { fijaDe } from './dibujos'
 import { diaDe } from './fichas'
-import { ALTO_HORAS, barrasCasillaSvg, cuadroTrazos, dosBarrasSvg, ejeHorasSvg, escalaHorasSvg, filaHorasSvg, rayaMedia, semanaSvg } from './graficas'
-import { barra, boton, filtro, separador, T, toque, zonaMapa } from './kit'
+import {
+  ALTO_HORAS, barrasCasillaSvg, COLORES_TOCA, cuadroTrazos, dosBarrasSvg, ejeHorasSvg, escalaHorasSvg, filaHorasSvg, rayaMedia, semanaSvg,
+} from './graficas'
+import { anchoFiltro, anchoFiltros, anchoTexto, barra, filtro, icono, separador, svgPulsable, T, toque, zonaMapa } from './kit'
 import { MARTYS } from './martys'
 import { RESERVA } from './personajes'
 
@@ -48,12 +51,16 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
   const desde = `el ${DIAS[new Date(vent.inicio).getDay()] ?? ''} a las ${hora(vent.inicio)}`
 
   // La ficha, con su semana día a día al desplegarla; la media de cada día, de la de antes que se elija con sus tres
-  // botones: el mes (4 semanas), el trimestre (13) o el año (52) (28-nov: «3 botones con opciones mes, trimestre y año»)
+  // botones: el histórico (todas las semanas que hay), el año (52) o el mes (4), por defecto (28-nov: «3 botones con
+  // opciones mes, trimestre y año»; desde el 1-dic, el histórico en vez del trimestre, y en ese orden). El ojo, a la
+  // derecha del todo, enseña u oculta las cifras de la media; por defecto, ocultas. Las rayas de la media y las cifras de
+  // la semana (la blanca, la azul de hoy y la verde) se ven siempre
   const abiertoF = d.ui.abiertos.ficha === true
   const MEDIAS: [string, string, number, string][] = [
-    ['mes', 'Mes', 4, 'del último mes'], ['trimestre', 'Trimestre', 13, 'del último trimestre'], ['ano', 'Año', 52, 'del último año'],
+    ['historico', 'Histórico', Infinity, 'de todo el histórico'], ['ano', 'Año', 52, 'del último año'], ['mes', 'Mes', 4, 'del último mes'],
   ]
-  const media = MEDIAS.find(m => m[0] === d.ui.semanaMedia) ?? (MEDIAS[0] as [string, string, number, string])
+  const media = MEDIAS.find(m => m[0] === (d.ui.semanaMedia || 'mes')) ?? (MEDIAS[2] as [string, string, number, string])
+  const cifrasMedia = d.ui.semanaCifras === true
   const cabeza = ficha(el, {
     key: 'ficha',
     dibujo: figuraEn(el, fijaDe('pistola'), 'La pistola de portales'),
@@ -78,9 +85,10 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
           <Box key="sem-medias" flexDirection="row" gap="xs">
             {MEDIAS.map(([k, texto]) =>
               filtro(el, `sem-${k}`, { texto, activo: media[0] === k, color: media[0] === k ? T.acento : undefined }, () => a.ui('semanaMedia', k)))}
+            {filtro(el, 'sem-ojo', { icono: 'ojo', activo: cifrasMedia, color: cifrasMedia ? T.acento : undefined }, () => a.ui('semanaCifras', !cifrasMedia))}
           </Box>
         </Box>
-        {dibujo(el, semanaSvg(semanaDiaADia(g, cuotaV, d.ahora, media[2]), ancho), ancho, 140, 'La semana, día a día')}
+        {dibujo(el, semanaSvg(semanaDiaADia(g, cuotaV, d.ahora, media[2]), ancho, { cifrasMedia }), ancho, 140, 'La semana, día a día')}
         {separador(el, 'sem-l2')}
         <Box key="sem-ley" flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs">
           <Box flexDirection="row" alignItems="center" gap="xs">
@@ -137,6 +145,7 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
   const porSes = tarjeta(el, 'porsesion', [
     cabecera(el, {
       key: 'ps-cab', icono: 'grafica', titulo: abiertoS ? 'Por sesión · semana y hoy' : 'Por sesión · hoy',
+      cols: d.cols, anchoDerecha: anchoTexto(totales, 11.5) + 7 + anchoFiltro({ texto: UNIDADES[unidad]?.texto ?? '%' }),
       derecha: (
         <Box key="ps-der" flexDirection="row" alignItems="center" gap="xs">
           <Text key="ps-tot" size="caption" color={T.t3}>{totales}</Text>
@@ -195,119 +204,229 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
     ]),
   ])
 
-  // Cuándo lo usas: el mapa de las horas (28-oct), con tres modos (28-nov: «año, mes y semana»; antes, «Media» y «Esta
-  // semana»): la media del último año, la del último mes o lo de esta semana; hoy, en los tres, lo de hoy
+  // Cuándo lo usas: el mapa de las horas (28-oct), con cuatro modos (28-nov: «año, mes y semana»; desde el 1-dic, también
+  // «Histórico», delante; antes, «Media» y «Esta semana»): la media de todo, la del último año, la del último mes o lo de
+  // esta semana
   const abiertoC = d.ui.abiertos.cuando === true
-  const modo: ModoHoras = d.ui.cuandoModo === 'ano' ? 'ano' : d.ui.cuandoModo === 'mes' || d.ui.cuandoModo === 'media' ? 'mes' : 'semana'
+  const modo: ModoHoras = d.ui.cuandoModo === 'historico' ? 'historico' : d.ui.cuandoModo === 'ano' ? 'ano'
+    : d.ui.cuandoModo === 'mes' || d.ui.cuandoModo === 'media' ? 'mes' : 'semana'
   const hayHoras = Object.keys(g.horas).length > 0
+  // la semana de la cuota, la de la ficha (desde el 1-dic; antes, de lunes a domingo) y, con «Semana», lo que te toca de aquí
+  // a la renovación para llegar al 100 % (1-dic)
+  const semC: SemanaCuota = {
+    inicio: vent.inicio, fin: vent.fin, ...(modo === 'semana' && haySemana ? { toca: tocaHasta(g, semana, d.ahora, vent.fin) } : {}),
+  }
+  const filasC = hayHoras ? horasDe(g, d.ahora, abiertoC, modo, semC) : []
+  // Con la tarjeta de una casilla abierta, un clic en cualquier otro sitio la quita (1-dic): una zona encima de cada una de
+  // las otras tarjetas (ese clic solo la quita), del título de esta y de lo de alrededor de las casillas (mapaHoras), y
+  // otra debajo de todo, para los huecos. Los botones la quitan como siempre (ui.press, en register.tsx), y otra casilla
+  // la cambia por la suya
+  const conTarjeta = !!d.ui.horaSel && filasC.some(f => f.id === d.ui.horaSel?.fila)
+  const quita = () => a.ui('horaSel', null)
+  const tapa = (key: string, t: RenderElement): RenderElement => (conTarjeta ? (
+    <Box key={`${key}-tapa`} flexDirection="column" position="relative">
+      {t}
+      {toque(el, `${key}-fuera`, quita)}
+    </Box>
+  ) : t)
+  // sus botones, junto al título o, si no caben, debajo (1-dic)
+  const MODOS_CU: [ModoHoras, string][] = [['historico', 'Histórico'], ['ano', 'Año'], ['mes', 'Mes'], ['semana', 'Semana']]
   const cuando = tarjeta(el, 'cuando', [
     cabecera(el, {
-      key: 'cu-cab', icono: 'calendario', titulo: 'Cuándo lo usas',
+      key: 'cu-cab', icono: 'calendario', titulo: 'Cuándo lo usas', tapa: conTarjeta ? toque(el, 'cu-fcab', quita) : null,
+      cols: d.cols, anchoDerecha: anchoFiltros(MODOS_CU.map(([, texto]) => ({ texto }))),
       derecha: (
-        <Box key="cu-modo" flexDirection="row" gap="xs">
-          {([['ano', 'Año'], ['mes', 'Mes'], ['semana', 'Semana']] as [ModoHoras, string][]).map(([k, texto]) =>
+        <Box key="cu-modo" flexDirection="row" flexWrap="wrap" gap="xs">
+          {MODOS_CU.map(([k, texto]) =>
             filtro(el, `cu-${k}`, { texto, activo: modo === k, color: modo === k ? T.acento : undefined }, () => a.ui('cuandoModo', k)))}
         </Box>
       ),
       plegable: { clave: 'cuando', abierto: abiertoC, a },
     }),
-    ...(hayHoras ? mapaHoras(el, d, a, abiertoC, modo)
+    ...(hayHoras ? mapaHoras(el, d, a, filasC, modo, semC)
       : [<Text key="cu-nada" size="footnote" color={T.t3} wrap="wrap">Se va llenando hora a hora desde hoy.</Text>]),
   ])
 
-  return [cabeza, porSes, cuando, loHecho(el, d, a, todas)]
+  return [...(conTarjeta ? [toque(el, 'cu-fuera', quita)] : []).filter((x): x is RenderElement => x !== null),
+    tapa('ficha', cabeza), tapa('porsesion', porSes), cuando, tapa('dia', loHecho(el, d, a, todas))]
 }
 
 // El mapa de «Cuándo lo usas»: cada fila en su caja, con su nombre, sus 24 casillas (con su
 // zona, que dice cuál se pulsa: mapa.tsx) y, a la derecha, en el hueco que quedaba, lo de ese día entero (o la media de un
 // día); debajo, las horas y la escala, de menos a más, sin texto («sin texto fuera»). Al pulsar una casilla, su
-// tarjeta, encima del mapa, en la esquina contraria a la casilla para no taparla: lo de esa hora y lo del día entero, en los
-// tres modos. Se quita al pulsar fuera (lo de alrededor de las casillas, o cualquier otra cosa del panel: ui.press, en
-// register.tsx) o la misma casilla, sin equis; otra casilla la cambia por la suya (28-nov: «se debería cerrar al
+// tarjeta, encima del mapa, en la esquina contraria a la casilla para no taparla: lo de esa hora y lo del día entero, en
+// todos los modos. Se quita al pulsar fuera (lo de alrededor de las casillas, un botón del panel, con ui.press, en
+// register.tsx, o, desde el 1-dic, cualquier otro sitio: pestanaPortales) o la misma casilla, sin equis; otra casilla la
+// cambia por la suya (28-nov: «se debería cerrar al
 // clicar fuera, no al darle a la x, y permitirte clicar otro sin cerrar el actual»). Las cifras de la derecha, con el
 // margen de las de la ficha y de «Por sesión» (28-nov: «alineados en la misma vertical»)
 const NOMBRES_DIA: Record<string, string> = {
   entre: 'Entre semana', finde: 'Finde', hoy: 'Hoy', lun: 'Lunes', mar: 'Martes', 'mié': 'Miércoles', jue: 'Jueves',
   vie: 'Viernes', 'sáb': 'Sábado', dom: 'Domingo',
 }
-function mapaHoras(el: El, d: Datos, a: Acciones, abierto: boolean, modo: ModoHoras): RenderElement[] {
-  const { Box, Text } = el
+function mapaHoras(el: El, d: Datos, a: Acciones, filas: FilaHoras[], modo: ModoHoras, semC: SemanaCuota): RenderElement[] {
+  const { Box, Button, Text } = el
   const g = d.global
-  const filas = horasDe(g, d.ahora, abierto, modo)
   const ahoraH = new Date(d.ahora).getHours()
   const ETIQUETA = 10
   const TOTAL = 6
   // el margen de la derecha, el de las cifras de la ficha y de «Por sesión» (su «xl», unos 26 px)
   const MARGEN = 26
-  // las casillas, en lo que queda de la fila (unos 7,9 px por columna, menos el borde y el aire de la tarjeta, los huecos y
-  // el margen)
-  const celda = Math.max(7, Math.min(16, Math.floor((d.cols * 7.9 - 48 - (ETIQUETA + TOTAL) * 7.9 - 22 - MARGEN) / 24)))
+  // Las casillas, en lo que queda de la fila (unos 7,9 px por columna, menos el borde y el aire de la tarjeta, los tres
+  // huecos y el margen). A lo ancho, el nombre en 10 columnas (donde empiezan las barras de «Por sesión»; 28-oct) y
+  // el margen de las demás cifras; si así las casillas no llegan a 7 px, el nombre en lo justo, sin margen y con menos
+  // hueco, con casillas de 6 o 7 px; y si ni así caben, cada fila en dos líneas: el nombre y su cifra arriba y las casillas
+  // debajo, a todo lo ancho (1-dic: en un panel estrecho, el mapa se salía por la derecha). Y en uno ancho, hasta 28 px y
+  // más altas, para que llenen la fila (1-dic: con 16 como mucho, en un panel ancho quedaba un hueco grande antes de la
+  // cifra)
+  const interior = interiorTarjeta(d.cols)
+  const MAXIMA = 28
+  const celdaAncha = Math.floor((interior - (ETIQUETA + TOTAL) * 7.9 - 3 * 11 - MARGEN) / 24)
+  const etiquetaJusta = Math.ceil((Math.max(0, ...filas.map(f => anchoTexto(f.nombre, 11.5, !!f.fuerte))) + 2) / 7.9)
+  const celdaJusta = Math.floor((interior - (etiquetaJusta + TOTAL) * 7.9 - 3 * 7) / 24)
+  const forma: 'ancha' | 'justa' | 'dos' = celdaAncha >= 7 ? 'ancha' : celdaJusta >= 6 ? 'justa' : 'dos'
+  const celda = forma === 'ancha' ? Math.min(MAXIMA, celdaAncha) : forma === 'justa' ? Math.min(7, celdaJusta)
+    : Math.max(5, Math.min(MAXIMA, Math.floor(interior / 24)))
+  const alto = Math.max(ALTO_HORAS, Math.min(20, Math.round(celda * 0.72)))
+  // lo que te toca, cada casilla por su parte de lo que más te toca (graficas.ts, colorToca)
+  const maxToca = Math.max(0, ...Object.values(semC.toca?.horas ?? {}))
+  const etiqueta = forma === 'ancha' ? ETIQUETA : etiquetaJusta
+  const hueco = forma === 'ancha' ? 'sm' : 'xs'
+  const margen = forma === 'ancha' ? { paddingRight: 'xl' as const } : {}
   const iSel = d.ui.horaSel ? filas.findIndex(f => f.id === d.ui.horaSel?.fila) : -1
   const sel = iSel >= 0 ? d.ui.horaSel ?? null : null
   const n1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',')
-  // con la tarjeta abierta, lo de alrededor de las casillas (el nombre, la cifra, las horas y la escala) la quita; las
-  // casillas siguen pulsándose, y cambian la tarjeta por la suya
+  // con la tarjeta abierta, lo de alrededor de las casillas (el nombre, el hueco, la cifra, las horas y la escala) la quita;
+  // las casillas siguen pulsándose, y cambian la tarjeta por la suya
   const fuera = (key: string) => (sel ? toque(el, key, () => a.ui('horaSel', null)) : null)
-  const fila = (f: FilaHoras) => (
-    <Box key={`cu-f-${f.id}`} flexDirection="row" alignItems="center" gap="sm" paddingRight="xl">
-      <Box width={ETIQUETA} flexShrink={0} position="relative">
-        <Text size="caption" weight={f.fuerte ? 'bold' : undefined} color={f.fuerte ? T.t1 : T.t2} wrap="truncate-end">{f.nombre}</Text>
-        {fuera(`cu-fx-${f.id}`)}
-      </Box>
-      <Box flexShrink={0} position="relative">
-        {dibujo(el, filaHorasSvg(f.valores, celda, { ahora: f.fuerte ? ahoraH : undefined, sel: sel?.fila === f.id ? sel.hora : undefined }),
-          24 * celda, ALTO_HORAS, `${f.nombre}, por horas`)}
-        {f.valores ? zonaMapa(el, `cu-z-${f.id}`, f.id) : null}
-      </Box>
-      <Box flexGrow={1} />
-      <Box width={TOTAL} flexShrink={0} flexDirection="row" justifyContent="flex-end" position="relative">
-        {f.valores ? <Text size="caption" weight="bold" color={f.fuerte ? CIAN : T.t1} tabular>{`${n1(f.valores.reduce((s, x) => s + x, 0))} %`}</Text> : null}
-        {fuera(`cu-ft-${f.id}`)}
-      </Box>
+  const nombreF = (f: FilaHoras) => (
+    <Box width={etiqueta} flexShrink={0} position="relative">
+      <Text size="caption" weight={f.fuerte ? 'bold' : undefined} color={f.fuerte ? T.t1 : T.t2} wrap="truncate-end">{f.nombre}</Text>
+      {fuera(`cu-fx-${f.id}`)}
     </Box>
   )
+  const casillasF = (f: FilaHoras) => (
+    <Box flexShrink={0} position="relative">
+      {dibujo(el, filaHorasSvg(f.valores, celda, { ahora: f.fuerte ? ahoraH : undefined, sel: sel?.fila === f.id ? sel.hora : undefined,
+        dias: f.dias, toca: f.toca, renueva: f.renueva, maxToca, alto }), 24 * celda, alto, `${f.nombre}, por horas`)}
+      {f.valores || f.toca ? zonaMapa(el, `cu-z-${f.id}`, f.id) : null}
+    </Box>
+  )
+  const huecoF = (f: FilaHoras) => <Box flexGrow={1} {...(sel ? { height: 1, position: 'relative' as const } : {})}>{fuera(`cu-fsp-${f.id}`)}</Box>
+  const cifraF = (f: FilaHoras) => (
+    <Box width={TOTAL} flexShrink={0} flexDirection="row" justifyContent="flex-end" position="relative">
+      {f.valores ? <Text size="caption" weight="bold" color={f.fuerte ? CIAN : T.t1} tabular>{`${n1(f.valores.reduce((s, x) => s + x, 0))} %`}</Text> : null}
+      {fuera(`cu-ft-${f.id}`)}
+    </Box>
+  )
+  const fila = (f: FilaHoras) => (forma === 'dos' ? (
+    <Box key={`cu-f-${f.id}`} flexDirection="column" gap="xs">
+      <Box flexDirection="row" alignItems="center" gap="xs">{nombreF(f)}{huecoF(f)}{cifraF(f)}</Box>
+      <Box flexDirection="row">{casillasF(f)}</Box>
+    </Box>
+  ) : (
+    <Box key={`cu-f-${f.id}`} flexDirection="row" alignItems="center" gap={hueco} {...margen}>
+      {nombreF(f)}{casillasF(f)}{huecoF(f)}{cifraF(f)}
+    </Box>
+  ))
   const eje = (
-    <Box key="cu-eje" flexDirection="row" alignItems="center" gap="sm" paddingRight="xl" position="relative">
-      <Box width={ETIQUETA} flexShrink={0} />
+    <Box key="cu-eje" flexDirection="row" alignItems="center" gap={hueco} {...margen} position="relative">
+      {forma === 'dos' ? null : <Box width={etiqueta} flexShrink={0} />}
       <Box flexShrink={0}>{dibujo(el, ejeHorasSvg(celda), 24 * celda, 13, 'las horas del día')}</Box>
       <Box flexGrow={1} />
-      <Box width={TOTAL} flexShrink={0} flexDirection="row" justifyContent="flex-end"><Text size="caption" color={T.t3}>el día</Text></Box>
+      {/* en dos líneas, las casillas van de lado a lado y la cifra de cada fila, junto a su nombre: sin «el día» */}
+      {forma === 'dos' ? null : (
+        <Box width={TOTAL} flexShrink={0} flexDirection="row" justifyContent="flex-end"><Text size="caption" color={T.t3}>el día</Text></Box>
+      )}
       {fuera('cu-feje')}
     </Box>
   )
-  const escala = (
-    <Box key="cu-esc" flexDirection="row" alignItems="center" gap="xs" justifyContent="flex-end" paddingRight="xl" position="relative">
+  // con «Semana», en verde lo que te toca de aquí a la renovación, y cómo acabarías a tu ritmo (1-dic)
+  const t = modo === 'semana' ? semC.toca : undefined
+  // lo que cabe en una fila, sin el aire de la derecha (paddingRight «xl», 26 px): la leyenda del verde, entera junto a la
+  // escala o, si no cabe, corta y, si tampoco, en su propia fila (1-dic: en un panel estrecho se partía en dos líneas)
+  const sitio = interior - (forma === 'ancha' ? MARGEN : 0)
+  const anchoEscala = anchoTexto('menos', 11.5) + 7 + 75 + 7 + anchoTexto('más', 11.5)
+  const LEYENDA = ['lo que te toca hasta el 100 %', 'lo que te toca']
+  const leyenda = LEYENDA.find(x => 10 + 7 + anchoTexto(x, 11.5) + 7 + anchoEscala <= sitio)
+  const verdeL = t ? (
+    <Box key="cu-esc-v" flexDirection="row" alignItems="center" gap="xs">
+      {dibujo(el, `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="12" viewBox="0 0 10 12"><rect x="0.5" y="1.5" width="9" height="9" rx="2" fill="${COLORES_TOCA[3]}"/></svg>`, 10, 12, 'lo que te toca')}
+      <Text size="caption" color={T.t3}>{leyenda ?? LEYENDA[1]}</Text>
+    </Box>
+  ) : null
+  const escalaL = (
+    <Box key="cu-esc-e" flexDirection="row" alignItems="center" gap="xs">
       <Text size="caption" color={T.t3}>menos</Text>
       {dibujo(el, escalaHorasSvg(), 75, 12, 'de menos a más')}
       <Text size="caption" color={T.t3}>más</Text>
+    </Box>
+  )
+  const escala = t && !leyenda ? (
+    <Box key="cu-esc" flexDirection="column" gap="xs" {...margen} position="relative">
+      {verdeL}
+      <Box flexDirection="row" justifyContent="flex-end">{escalaL}</Box>
+      {fuera('cu-fesc')}
+    </Box>
+  ) : (
+    <Box key="cu-esc" flexDirection="row" alignItems="center" gap="xs" justifyContent="flex-end" {...margen} position="relative">
+      {verdeL}
+      {t ? <Box flexGrow={1} /> : null}
+      {escalaL}
       {fuera('cu-fesc')}
     </Box>
   )
+  // en una línea (1-dic): el ritmo, el de las últimas 12 semanas, como el reparto; y si el panel es estrecho, aún más corta
+  const proy = t ? 100 - t.queda + t.ritmo : 0
+  const frases = !t ? [] : t.sobra > 0.05
+    ? [`Ni a tu máximo llegarías al 100 %: te sobraría un ${n1(t.sobra)} %.`, `Ni a tu máximo llegas: sobra un ${n1(t.sobra)} %.`]
+    : proy >= 99.95 ? ['A tu ritmo llegarías al 100 % antes de que se renueve.', 'A tu ritmo llegarías al 100 %.']
+      : [`A tu ritmo acabarías en ${n1(proy)} %: te sobraría un ${n1(100 - proy)} %.`, `A tu ritmo, ${n1(proy)} %: te sobraría un ${n1(100 - proy)} %.`]
+  const aviso = frases.find(x => anchoTexto(x, 11.5) <= sitio) ?? frases[frases.length - 1] ?? null
+  const ritmoT = aviso ? (
+    <Box key="cu-ritmo" flexDirection="row" {...margen} position="relative">
+      <Text size="caption" color={T.t2} wrap="wrap">{aviso}</Text>
+      {fuera('cu-fritmo')}
+    </Box>
+  ) : null
   const capas: RenderElement[] = []
   if (sel) {
-    const x = detalleHora(g, d.ahora, sel.fila, sel.hora)
+    const x = detalleHora(g, d.ahora, sel.fila, sel.hora, semC)
     const deDos = (n: number) => String(n).padStart(2, '0')
     // la tarjeta mide algo más de la mitad del mapa, y va en la esquina contraria a la casilla
     const anchoT = Math.max(190, Math.min(270, Math.round(d.cols * 7.9 * 0.58)))
-    const dib = barrasCasillaSvg(x.hora, x.dia, modo, anchoT)
+    const dib = barrasCasillaSvg(x.hora, x.dia, modo, anchoT, {
+      queDia: sel.fila === 'entre' ? 'De lunes a viernes' : sel.fila === 'finde' ? 'Sábado y domingo' : undefined,
+      ...(modo === 'semana' && typeof x.toca === 'number' ? { toca: x.toca, suele: x.suele } : {}),
+    })
     const izquierda = sel.hora >= 12
     const abajo = iSel < filas.length / 2
     capas.push(
       <Box key="cu-tarjeta" position="absolute" {...(abajo ? { bottom: 0 } : { top: 0 })} {...(izquierda ? { left: 0 } : { right: 0 })}
         flexDirection="column" gap="xs" borderStyle="round" borderColor={T.acento} backgroundColor={T.tarjeta} paddingX="sm" paddingY="xs">
-        <Text size="footnote" weight="bold" color={T.t1}>{`${NOMBRES_DIA[sel.fila] ?? sel.fila} · ${deDos(sel.hora)}:00–${deDos((sel.hora + 1) % 24)}:00`}</Text>
-        {dibujo(el, dib.svg, dib.w, dib.h, `${NOMBRES_DIA[sel.fila] ?? sel.fila}, a las ${sel.hora}: lo de esa hora y del día, en la semana, el mes y el año`)}
+        {/* con su equis, arriba a la derecha, para cerrarla siempre (1-dic) */}
+        <Box flexDirection="row" alignItems="center" gap="sm">
+          <Text size="footnote" weight="bold" color={T.t1}>{`${NOMBRES_DIA[sel.fila] ?? sel.fila} · ${deDos(sel.hora)}:00–${deDos((sel.hora + 1) % 24)}:00`}</Text>
+          <Box flexGrow={1} />
+          {el.Svg
+            ? svgPulsable(el, 'cu-det-x', `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20">${icono('x', 4, 4, 12, T.t2, 2.4)}</svg>`,
+              20, 20, 'Cerrar la tarjeta', () => a.ui('horaSel', null))
+            : <Button key="cu-det-x" label="✕" onPress={() => a.ui('horaSel', null)} />}
+        </Box>
+        {dibujo(el, dib.svg, dib.w, dib.h, `${NOMBRES_DIA[sel.fila] ?? sel.fila}, a las ${sel.hora}: lo de esa hora y del día, en la semana, el mes, el año y todo el histórico${
+          modo === 'semana' && typeof x.toca === 'number' ? '; en verde, lo que te toca, y la raya azul, lo que sueles' : ''}`)}
       </Box>,
     )
   }
-  return [<Box key="cu-mapa" flexDirection="column" gap="xs" position="relative">{[...filas.map(fila), eje, escala, ...capas]}</Box>]
+  return [<Box key="cu-mapa" flexDirection="column" gap="xs" position="relative">{[...filas.map(fila), eje, escala, ritmoT, ...capas]}</Box>]
 }
 
 // Lo hecho (antes «El día»; 28-nov: «lo mismo ahí, o poner dos botones, uno de día y otro histórico»): lo que
-// acabó cada sesión, de su registro (los últimos nueve días), con lo más reciente arriba; de esta
-// sesión (también lo de los otros ids con que se ha abierto) o de todas; y de hoy, de esta semana o todo, con sus tres
-// botones a la derecha, como los de la ficha de Doc, y a la izquierda lo que se ve («Esta semana · 191 cosas»). Plegado,
-// las cinco últimas; desplegado, por días (como mucho 40)
+// acabó cada sesión, de su registro (los últimos nueve días) y, desde el 1-dic, de lo guardado sin caducar
+// (hecho/<id>.json), con lo más reciente arriba; de esta sesión (también lo de los otros ids con que se ha abierto) o de
+// todas; y de hoy, de esta semana, de este mes, de este año o todo, con sus botones a la derecha, igual de altos que
+// «Sesión» y «Todas» (1-dic), y a la izquierda lo que se ve («Esta semana · 191 cosas»). Plegado, las cinco últimas;
+// desplegado, por días (como mucho 40)
 type HechoDe = { id: string; tag: string; rotulo: string; t: number; texto: string }
 function loHecho(el: El, d: Datos, a: Acciones, todas: Ficha[]): RenderElement {
   const { Box, Text } = el
@@ -315,17 +434,33 @@ function loHecho(el: El, d: Datos, a: Acciones, todas: Ficha[]): RenderElement {
   const todasD = d.ui.diaModo === 'todas'
   const claveDe = (id: string) => d.claves?.[id] ?? id
   const mia = d.yo ? claveDe(d.yo.id) : ''
-  const lista: HechoDe[] = d.registros
+  // de los registros (lo de estos días, también lo que aún no ha pasado a lo guardado) y de lo guardado sin caducar: cada
+  // cosa, una vez (por su sesión, su hora y su texto)
+  const fuentes = [
+    ...d.registros.map(r => ({ id: r.id, tag: r.tag, rotulo: r.rotulo, hechos: Object.values(r.dias).flatMap(x => x.hechos ?? []) })),
+    ...(d.hechos ?? []),
+  ]
+  const yaVisto = new Set<string>()
+  const lista: HechoDe[] = fuentes
     .filter(r => todasD || claveDe(r.id) === mia)
     .flatMap(r => {
       const f = todas.find(x => x.id === r.id)
-      return Object.values(r.dias).flatMap(x => (x.hechos ?? []).map(h => ({ id: r.id, tag: f?.tag ?? r.tag, rotulo: f?.rotulo ?? r.rotulo, t: h.t, texto: h.texto })))
+      return r.hechos.filter(h => {
+        const k = `${r.id}|${h.t}|${h.texto}`
+        if (yaVisto.has(k)) return false
+        yaVisto.add(k)
+        return true
+      }).map(h => ({ id: r.id, tag: f?.tag ?? r.tag, rotulo: f?.rotulo ?? r.rotulo, t: h.t, texto: h.texto }))
     })
     .sort((x, y) => y.t - x.t)
-  const periodo = ['hoy', 'semana', 'todo'].includes(d.ui.diaPeriodo ?? '') ? d.ui.diaPeriodo as string : 'hoy'
+  const PERIODOS: [string, string][] = [['hoy', 'Hoy'], ['semana', 'Semana'], ['mes', 'Mes'], ['ano', 'Año'], ['todo', 'Todo']]
+  const periodo = PERIODOS.some(([k]) => k === d.ui.diaPeriodo) ? d.ui.diaPeriodo as string : 'hoy'
   const cero = new Date(d.ahora).setHours(0, 0, 0, 0)
   const lunes = cero - ((new Date(cero).getDay() + 6) % 7) * 86400000
-  const desde = periodo === 'hoy' ? cero : periodo === 'semana' ? lunes : 0
+  // el mes, desde el día 1, y el año, desde el 1 de enero, como la semana, desde el lunes
+  const dia1 = new Date(cero).setDate(1)
+  const enero = new Date(new Date(cero).getFullYear(), 0, 1).getTime()
+  const desde = periodo === 'hoy' ? cero : periodo === 'semana' ? lunes : periodo === 'mes' ? dia1 : periodo === 'ano' ? enero : 0
   const vistos = lista.filter(x => x.t > desde)
   // desplegado, como mucho 40: de todas, en nueve días, salen cientos (el panel no tiene scroll propio)
   const dado = abiertoD ? vistos.slice(0, 40) : vistos.slice(0, 5)
@@ -354,11 +489,24 @@ function loHecho(el: El, d: Datos, a: Acciones, todas: Ficha[]): RenderElement {
   })
   const nadaTexto = periodo === 'hoy'
     ? (todasD ? 'Ninguna sesión ha acabado nada hoy todavía.' : 'Esta sesión aún no ha acabado nada hoy.')
-    : periodo === 'semana' ? 'Nada esta semana todavía.' : 'Nada todavía.'
-  const QUE: Record<string, string> = { hoy: 'Hoy', semana: 'Esta semana', todo: 'Todo' }
+    : periodo === 'semana' ? 'Nada esta semana todavía.' : periodo === 'mes' ? 'Nada este mes todavía.'
+      : periodo === 'ano' ? 'Nada este año todavía.' : 'Nada todavía.'
+  const QUE: Record<string, string> = { hoy: 'Hoy', semana: 'Esta semana', mes: 'Este mes', ano: 'Este año', todo: 'Todo' }
+  // los periodos, a la derecha de lo que se ve o, si no caben con al menos unos 100 px de eso, debajo, en su propia fila
+  // (1-dic)
+  const anchoPer = anchoFiltros(PERIODOS.map(([, texto]) => ({ texto })))
+  const perDebajo = 100 + 7 + anchoPer > interiorTarjeta(d.cols)
+  const queSeVe = (
+    <Box key="dia-que" flexGrow={1} minWidth={0}>
+      <Text size="caption" color={T.t3} wrap="truncate-end">{`${QUE[periodo] ?? ''} · ${plural(vistos.length, 'cosa', 'cosas')}`}</Text>
+    </Box>
+  )
+  const botonesPer = PERIODOS.map(([k, texto]) =>
+    filtro(el, `dia-per-${k}`, { texto, activo: periodo === k, color: periodo === k ? T.acento : undefined }, () => a.ui('diaPeriodo', k)))
   return tarjeta(el, 'dia', [
     cabecera(el, {
       key: 'dia-cab', icono: 'lista', titulo: 'Lo hecho', cuenta: vistos.length,
+      cols: d.cols, anchoDerecha: anchoFiltros([{ texto: 'Sesión' }, { texto: 'Todas' }]),
       derecha: (
         <Box key="dia-modo" flexDirection="row" gap="xs">
           {filtro(el, 'dia-sesion', { texto: 'Sesión', activo: !todasD, color: !todasD ? T.acento : undefined }, () => a.ui('diaModo', 'sesion'))}
@@ -368,11 +516,12 @@ function loHecho(el: El, d: Datos, a: Acciones, todas: Ficha[]): RenderElement {
       plegable: { clave: 'dia', abierto: abiertoD, a },
     }),
     // a la izquierda, lo que se ve; a la derecha, los botones («Esta semana · 191 cosas»)
-    <Box key="dia-per" flexDirection="row" alignItems="center" gap="xs">
-      <Box flexGrow={1} minWidth={0}><Text size="caption" color={T.t3} wrap="truncate-end">{`${QUE[periodo] ?? ''} · ${plural(vistos.length, 'cosa', 'cosas')}`}</Text></Box>
-      {[['hoy', 'Hoy'], ['semana', 'Semana'], ['todo', 'Todo']].map(([k, texto]) =>
-        boton(el, `dia-per-${k}`, { texto: texto as string, tipo: periodo === k ? 'borde' : 'suave', alto: 20 }, () => a.ui('diaPeriodo', k as string)))}
-    </Box>,
+    ...(perDebajo ? [
+      <Box key="dia-per-que" flexDirection="row">{queSeVe}</Box>,
+      <Box key="dia-per" flexDirection="row" flexWrap="wrap" gap="xs">{botonesPer}</Box>,
+    ] : [
+      <Box key="dia-per" flexDirection="row" alignItems="center" gap="xs">{[queSeVe, ...botonesPer]}</Box>,
+    ]),
     ...(!dado.length ? [<Text key="dia-nada" size="footnote" color={T.t3}>{nadaTexto}</Text>] : filas),
     ...(abiertoD && vistos.length > dado.length
       ? [<Text key="dia-mas" size="caption" color={T.t3}>{`Y ${vistos.length - dado.length} más, de antes.`}</Text>]

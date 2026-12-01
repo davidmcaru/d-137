@@ -71,8 +71,9 @@ terminal o páralo. Y lo que han tardado y gastado los subagentes.
 ### Cuota: ¿cuánto me queda?
 
 La cuota: la semana, hoy y las 5 horas, si vas por encima o por debajo del ritmo de la semana, lo que gasta cada sesión
-(en %, en tokens o en dólares), a qué horas lo usas (en el último año, el último mes o esta semana, cada casilla con
-su detalle) y lo que ha hecho cada una.
+(en %, en tokens o en dólares), a qué horas lo usas (en todo el histórico, el último año, el último mes o esta semana,
+cada casilla con su detalle, y lo que te toca cada hora para llegar al 100 % antes de que se renueve) y lo que ha hecho
+cada una (hoy, esta semana, este mes, este año o todo).
 
 <img src="Capturas/pestana-cuota.png" alt="La pestaña Cuota: la semana, hoy y las 5 horas con lo que sobra, y el mapa de a qué horas lo usas" width="580">
 

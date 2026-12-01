@@ -174,9 +174,10 @@ export function apunta(g: CuotaGlobal, pct: number, renueva: string | undefined,
 // lunes y martes para acabar el miércoles al 100 %»); hasta entonces eran los de esta semana, de la ventana de antes
 export type DiaSemana = { dia: string; nombre: string; valor: number | null; media: number | null; toca: number | null; hoy: boolean; renueva: boolean }
 const NOMBRES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
-// La media de cada día, la de ese día de la semana en las `semanas` de antes: 4 (el mes), 13 (el trimestre) o 52 (el año),
-// con sus tres botones (28-nov: «3 botones con opciones mes, trimestre y año»). Como en «Cuándo lo usas», los días
-// sin nada desde el primero apuntado cuentan como cero, y los apartados (`fuera`) no cuentan
+// La media de cada día, la de ese día de la semana en las `semanas` de antes: 4 (el mes), 52 (el año) o todas (el histórico,
+// con Infinity), con sus botones (28-nov: «3 botones con opciones mes, trimestre y año»; desde el 1-dic, el histórico en
+// vez del trimestre). Como en «Cuándo lo usas», los días sin nada desde el primero apuntado cuentan como cero, y los
+// apartados (`fuera`) no cuentan
 export function semanaDiaADia(g: CuotaGlobal, cuota: Cuota, ahora: number, semanas = 4): DiaSemana[] {
   const fin = fechaDe(cuota.semana?.resetsAt) ?? ahora + DIA
   const hoy = diaDe(ahora)
@@ -194,13 +195,17 @@ export function semanaDiaADia(g: CuotaGlobal, cuota: Cuota, ahora: number, seman
     const previos: number[] = []
     for (let k = 1; k <= semanas; k += 1) {
       const dk = diaDe(fecha.getTime() - k * SEMANA)
-      if (dk < primero || (g.fuera ?? []).includes(dk)) continue
+      // de ahí para atrás ya no hay datos (con el histórico, `semanas` no tiene fin)
+      if (dk < primero) break
+      if ((g.fuera ?? []).includes(dk)) continue
       previos.push(usoDia(g, dk) ?? 0)
     }
     return {
       dia: d,
       nombre: NOMBRES[fecha.getDay()] ?? '',
-      valor: d <= hoy ? usoDia(g, d) : null,
+      // un día que ya ha llegado sin nada apuntado, desde el primero con datos, vale 0, con su barra mínima y su «0,0»
+      // (1-dic); uno apartado, no se sabe
+      valor: d <= hoy ? usoDia(g, d) ?? (d >= primero && !(g.fuera ?? []).includes(d) ? 0 : null) : null,
       media: previos.length ? previos.reduce((s, v) => s + v, 0) / previos.length : null,
       toca: d <= hoy ? null : toca,
       hoy: d === hoy,
@@ -255,14 +260,21 @@ export function porSesion(registros: Registro[], fichas: Ficha[], inicio: number
 }
 
 // Cuándo lo usas: lo gastado en cada hora, una cifra por celda, sin partirlas en dos (28-oct: «los medios
-// bloques al final no me sirven de nada»). Con «Esta semana», plegado, la media de los días entre semana y la del finde
-// de esta semana (de lunes a hoy) y, desplegado, lo de cada día; con «Media», la de los días de las cuatro semanas de
-// antes, entre semana y en finde o, desplegado, la de cada día de la semana. Hoy, en los dos, lo de hoy, que no es una
-// media. Sin datos (un día que aún no ha llegado), null
-// (`id`: la fila, para su casilla pulsada: entre, finde y hoy, plegado; lun… dom, desplegado)
-export type FilaHoras = { id: string; nombre: string; valores: number[] | null; fuerte?: boolean }
+// bloques al final no me sirven de nada»). Plegado, desde el 1-dic, la semana y el finde enteros, no un día
+// medio: con «Semana», lo que llevas en esta semana de la cuota,
+// de lunes a viernes y el finde, sumados; con los demás, lo de una semana normal (la media de un día, por cinco y por dos).
+// Hoy, con «Semana», lo de hoy, y con los demás, la media de ese día. Desplegado, cada día: con «Semana», los de esta semana
+// de la cuota (de la renovación a la siguiente, puestos de lunes a domingo, como «La semana, día a día»), y con los demás, la
+// media de cada día de la semana. Sin datos (un día que aún no ha llegado), null
+// (`id`: la fila, para su casilla pulsada: entre, finde y hoy, plegado; lun… dom, desplegado; `dias`: cuántos días suma, para
+// que el color sea el de un día; `toca`: lo que te toca gastar en cada hora que falta, en verde, con «Semana»; `renueva`: la
+// hora a la que se renueva la cuota, en la fila de ese día)
+export type FilaHoras = {
+  id: string; nombre: string; valores: number[] | null; fuerte?: boolean; dias?: number; toca?: (number | null)[]; renueva?: number
+}
 const finde = (d: Date) => d.getDay() === 0 || d.getDay() === 6
 const ceros = () => Array.from({ length: 24 }, () => 0)
+const dos = (n: number) => String(n).padStart(2, '0')
 // La media de cada hora entre los días con datos; de hoy, solo las horas que ya han pasado: las que faltan aún no han
 // llegado, y contarlas como cero bajaría la media de la tarde a mitad del día
 // Los días sin nada apuntado, desde el primero que lo tiene, cuentan como cero: ese día no se usó desde este PC (28-nov:
@@ -278,29 +290,155 @@ function mediaDe(g: CuotaGlobal, dias: string[], ahora: number): number[] {
     return filas.length ? filas.reduce((s, f) => s + (f?.[h] ?? 0), 0) / filas.length : 0
   })
 }
-// Los tres modos (28-nov: «que sea "año, mes y semana", así se entiende que una es del último año, otra del último
-// mes y otra de la última semana»; antes, «Media» y «Esta semana»): el año, la media de las 52 semanas de antes de hoy; el
-// mes, la de las 4 de antes; la semana, lo de esta semana, de lunes a hoy. Hoy, con «Semana», lo de hoy; con «Año» y «Mes»,
-// la media de ese día de la semana, como los demás (28-nov: «año y mes no cambian en el día actual… tendría más
-// sentido que sí»). La fila de los días entre semana, «Semana» (28-nov)
-export type ModoHoras = 'ano' | 'mes' | 'semana'
-export function horasDe(g: CuotaGlobal, ahora: number, abierto: boolean, modo: ModoHoras): FilaHoras[] {
-  const hoy = diaDe(ahora)
-  const deHoy = g.horas[hoy] ?? ceros()
-  if (!abierto) {
-    const fila = (id: string, nombre: string) => {
-      const d = diasDeFila(id, ahora)[modo]
-      return { id, nombre, valores: d.length ? mediaDe(g, d, ahora) : null }
+
+// La semana de la cuota (de ventanaSemana) y lo que te toca de aquí a la renovación (tocaHasta), para «Cuándo lo usas»;
+// sin ella, la de lunes a domingo
+export type SemanaCuota = { inicio: number; fin: number; toca?: Toca }
+const semanaDeLunes = (ahora: number): SemanaCuota => {
+  const ini = new Date(lunesDe(ahora))
+  ini.setHours(0, 0, 0, 0)
+  const fin = new Date(lunesDe(ahora) + 7 * DIA)
+  fin.setHours(0, 0, 0, 0)
+  return { inicio: ini.getTime(), fin: fin.getTime() }
+}
+// Dónde cae, dentro de la semana de la cuota, un día de la semana (0, domingo… 6) a una hora: la fecha de su principio o, el
+// día en que se renueva y antes de su hora, la de su final; y el momento en que empieza esa hora
+function enLaSemana(s: SemanaCuota, dia: number, hora: number): { dia: string; t: number } {
+  const m0 = new Date(`${diaDe(s.inicio)}T12:00:00`)
+  const k = (dia - m0.getDay() + 7) % 7
+  const fecha = k === 0 && hora < new Date(s.inicio).getHours() ? diaDe(s.fin) : diaDe(m0.getTime() + k * DIA)
+  return { dia: fecha, t: new Date(`${fecha}T${dos(hora)}:00:00`).getTime() }
+}
+// Una fila con «Semana», en esta semana de la cuota: lo de cada hora que ya ha empezado (sumado, en la semana y el finde) y,
+// en las que faltan de un día, la clave de lo que te toca (`claves`); `dias`, los días que ya han empezado. Un día de antes
+// del primero con algo apuntado no cuenta, como en las medias: aún no se apuntaba nada
+type FilaSemana = { valores: number[]; pasada: boolean[]; claves: (string | null)[]; dias: number; alguna: boolean }
+function filaSemana(g: CuotaGlobal, ahora: number, s: SemanaCuota, id: string): FilaSemana | null {
+  const fuera = g.fuera ?? []
+  const primero = Object.keys(g.horas).sort()[0]
+  const w = NOMBRES.indexOf(id)
+  const ws = id === 'entre' ? [1, 2, 3, 4, 5] : id === 'finde' ? [6, 0] : id === 'hoy' ? [new Date(ahora).getDay()] : w >= 0 ? [w] : []
+  if (!ws.length) return null
+  const valores = ceros()
+  const pasada = valores.map(() => false)
+  const claves: (string | null)[] = valores.map(() => null)
+  const empezados = new Set<number>()
+  for (const dia of ws) {
+    for (let h = 0; h < 24; h += 1) {
+      const x = id === 'hoy' ? { dia: diaDe(ahora), t: new Date(`${diaDe(ahora)}T${dos(h)}:00:00`).getTime() } : enLaSemana(s, dia, h)
+      if (primero && x.dia < primero) continue
+      if (x.t <= ahora) {
+        pasada[h] = true
+        empezados.add(dia)
+        if (!fuera.includes(x.dia)) valores[h] = (valores[h] ?? 0) + (g.horas[x.dia]?.[h] ?? 0)
+      } else if (ws.length === 1 && x.t < s.fin) claves[h] = `${x.dia}|${h}`
     }
-    return [fila('entre', 'Semana'), fila('finde', 'Finde'),
-      modo === 'semana' ? { id: 'hoy', nombre: 'Hoy', valores: deHoy, fuerte: true } : { ...fila('hoy', 'Hoy'), fuerte: true }]
   }
-  return diasDeFila('semana', ahora).semana.map((_, i) => {
-    const id = NOMBRES[(i + 1) % 7] as string
-    const d = diasDeFila(id, ahora)
-    const dia = diaDe(lunesDe(ahora) + i * DIA)
-    const valores = modo !== 'semana' ? mediaDe(g, d[modo], ahora) : dia === hoy ? deHoy : dia < hoy ? g.horas[dia] ?? ceros() : null
-    return { id, nombre: id, valores, fuerte: dia === hoy }
+  return { valores, pasada, claves, dias: Math.max(1, empezados.size), alguna: empezados.size > 0 }
+}
+
+// Lo que te toca gastar cada hora de aquí a la renovación para llegar al 100 % (1-dic): lo que queda, repartido entre
+// las horas que faltan, desde la siguiente, según lo que sueles gastar a cada hora en las 12 semanas de antes (mitad ese día
+// de la semana, mitad todos los días, y suavizado con la hora de antes y la de después, para que una sola noche no mande),
+// sin pasar en ninguna de lo máximo que has gastado en una hora en ese tiempo (el tope suele ser el
+// límite de 5 horas: sale de lo tuyo); lo que pase, a las demás, y lo que no quepa, `sobra`. `suele`, lo de tu costumbre en cada
+// hora que falta, y `ritmo`, su suma: lo que gastarías a tu ritmo. Las claves, «día|hora»
+export type Toca = { horas: Record<string, number>; suele: Record<string, number>; sobra: number; ritmo: number; queda: number }
+export const SEMANAS_COSTUMBRE = 12
+export function tocaHasta(g: CuotaGlobal, usado: number, ahora: number, fin: number): Toca {
+  const queda = Math.max(0, 100 - usado)
+  const hoy = diaDe(ahora)
+  const mediodia = new Date(`${hoy}T12:00:00`).getTime()
+  const primero = Object.keys(g.horas).sort()[0] ?? hoy
+  const fuera = g.fuera ?? []
+  const dias = Array.from({ length: SEMANAS_COSTUMBRE * 7 }, (_, i) => new Date(mediodia - (i + 1) * DIA))
+    .filter(d => diaDe(d.getTime()) >= primero && !fuera.includes(diaDe(d.getTime())))
+  const media = (ds: Date[], h: number) => (ds.length ? ds.reduce((s, d) => s + (g.horas[diaDe(d.getTime())]?.[h] ?? 0), 0) / ds.length : 0)
+  const perfiles: Record<number, number[]> = {}
+  const perfil = (sem: number): number[] => {
+    const ya = perfiles[sem]
+    if (ya) return ya
+    const delDia = dias.filter(d => d.getDay() === sem)
+    const crudo = ceros().map((_, h) => 0.5 * media(delDia, h) + 0.5 * media(dias, h))
+    const suave = crudo.map((v, h) => 0.25 * (crudo[(h + 23) % 24] ?? 0) + 0.5 * v + 0.25 * (crudo[(h + 1) % 24] ?? 0))
+    perfiles[sem] = suave
+    return suave
+  }
+  const tope = Math.max(0, ...dias.map(d => Math.max(0, ...(g.horas[diaDe(d.getTime())] ?? [0]))))
+  // las horas que faltan, de la siguiente a la de ahora hasta la de la renovación
+  const horas: { clave: string; peso: number }[] = []
+  for (let t = new Date(ahora).setMinutes(0, 0, 0) + 3600000; t < fin; t += 3600000) {
+    const h = new Date(t).getHours()
+    horas.push({ clave: `${diaDe(t)}|${h}`, peso: perfil(new Date(t).getDay())[h] ?? 0 })
+  }
+  // el reparto: en proporción a tu costumbre; lo que pase del tope de una hora, otra vez entre las que no lo han pasado (sin
+  // costumbre en ninguna, igual en todas)
+  const cap = tope > 0 ? tope : Infinity
+  const pesos = horas.map(x => x.peso)
+  const out = pesos.map(() => 0)
+  let libres = pesos.map((_, i) => i)
+  let resto = queda
+  for (let vuelta = 0; vuelta < 48 && resto > 1e-6 && libres.length; vuelta += 1) {
+    const suma = libres.reduce((acc, i) => acc + (pesos[i] ?? 0), 0)
+    let pasa = 0
+    const siguen: number[] = []
+    for (const i of libres) {
+      const quiere = (out[i] ?? 0) + (suma > 0 ? (resto * (pesos[i] ?? 0)) / suma : resto / libres.length)
+      if (quiere >= cap) {
+        pasa += quiere - cap
+        out[i] = cap
+      } else {
+        out[i] = quiere
+        siguen.push(i)
+      }
+    }
+    resto = pasa
+    libres = siguen
+  }
+  const toca: Record<string, number> = {}
+  const suele: Record<string, number> = {}
+  horas.forEach((x, i) => {
+    toca[x.clave] = out[i] ?? 0
+    suele[x.clave] = x.peso
+  })
+  return { horas: toca, suele, sobra: resto, ritmo: pesos.reduce((acc, v) => acc + v, 0), queda }
+}
+
+// Los modos (28-nov: «que sea "año, mes y semana", así se entiende que una es del último año, otra del último mes y
+// otra de la última semana»; antes, «Media» y «Esta semana»; y desde el 1-dic, el histórico, la de todos los días desde el
+// primero con datos): el año, la media de las 52 semanas de antes de hoy; el
+// mes, la de las 4 de antes; la semana, lo de esta semana de la cuota (desde el 1-dic; antes, de lunes a hoy). Hoy, con
+// «Semana», lo de hoy; con los demás, la media de ese día de la semana, como los demás (28-nov: «año y mes no cambian
+// en el día actual… tendría más sentido que sí»). La fila de los días entre semana, «Semana» (28-nov)
+export type ModoHoras = 'historico' | 'ano' | 'mes' | 'semana'
+export function horasDe(g: CuotaGlobal, ahora: number, abierto: boolean, modo: ModoHoras, sem?: SemanaCuota): FilaHoras[] {
+  const s = sem ?? semanaDeLunes(ahora)
+  const primeroH = Object.keys(g.horas).sort()[0]
+  const hoyS = new Date(ahora).getDay()
+  // con «Semana», lo de esta semana de la cuota y, en las horas que faltan de un día, lo que te toca
+  const deSemana = (id: string, nombre: string): FilaHoras => {
+    const f = filaSemana(g, ahora, s, id) as FilaSemana
+    const toca = f.claves.map(k => {
+      const v = k ? s.toca?.horas[k] : undefined
+      return typeof v === 'number' && v > 0.005 ? v : null
+    })
+    return { id, nombre, valores: f.alguna ? f.valores : null, dias: f.dias, ...(toca.some(v => v !== null) ? { toca } : {}) }
+  }
+  if (!abierto) {
+    if (modo === 'semana') return [deSemana('entre', 'Semana'), deSemana('finde', 'Finde'), { ...deSemana('hoy', 'Hoy'), fuerte: true, dias: 1 }]
+    // con los demás, una semana normal: la media de un día, por los días de la semana y del finde
+    const fila = (id: string, nombre: string, n: number): FilaHoras => {
+      const d = diasDeFila(id, ahora, primeroH)[modo]
+      return { id, nombre, valores: d.length ? mediaDe(g, d, ahora).map(v => v * n) : null, dias: n }
+    }
+    return [fila('entre', 'Semana', 5), fila('finde', 'Finde', 2), { ...fila('hoy', 'Hoy', 1), fuerte: true }]
+  }
+  return [1, 2, 3, 4, 5, 6, 0].map(w => {
+    const id = NOMBRES[w] as string
+    if (modo !== 'semana') return { id, nombre: id, valores: mediaDe(g, diasDeFila(id, ahora, primeroH)[modo], ahora), fuerte: w === hoyS }
+    const f = deSemana(id, id)
+    // la raya de la renovación, en el día y a la hora en que se renueva
+    return { ...f, fuerte: w === hoyS, dias: 1, ...(w === new Date(s.fin).getDay() ? { renueva: new Date(s.fin).getHours() } : {}) }
   })
 }
 // El lunes de esta semana, a mediodía (para contar días sin líos con el cambio de hora)
@@ -309,9 +447,9 @@ const lunesDe = (ahora: number) => {
   return m.getTime() - ((m.getDay() + 6) % 7) * DIA
 }
 // Los días de una fila en cada modo: los de esta semana (de lunes a hoy), los de las 4 semanas de antes de hoy y los de las
-// 52 de antes. Las filas: entre (los días entre semana), finde, hoy y cada día de la semana (lun… dom); «semana», los siete
-// de esta semana
-export function diasDeFila(id: string, ahora: number): Record<ModoHoras, string[]> {
+// 52 de antes, y con el histórico, todos los de antes desde el primero con datos (`primero`; sin él, como el año). Las filas:
+// entre (los días entre semana), finde, hoy y cada día de la semana (lun… dom); «semana», los siete de esta semana
+export function diasDeFila(id: string, ahora: number, primero?: string): Record<ModoHoras, string[]> {
   const hoy = diaDe(ahora)
   const lunes = lunesDe(ahora)
   const semana = Array.from({ length: 7 }, (_, i) => new Date(lunes + i * DIA))
@@ -319,32 +457,49 @@ export function diasDeFila(id: string, ahora: number): Record<ModoHoras, string[
   // día y se repetía otro (la revisión del 28-nov)
   const mediodia = new Date(`${hoy}T12:00:00`).getTime()
   const atras = (n: number) => Array.from({ length: n }, (_, i) => new Date(mediodia - (i + 1) * DIA))
-  if (id === 'semana') return { semana: semana.map(d => diaDe(d.getTime())), mes: [], ano: [] }
+  if (id === 'semana') return { semana: semana.map(d => diaDe(d.getTime())), mes: [], ano: [], historico: [] }
   const vale = (d: Date) => (id === 'entre' ? !finde(d) : id === 'finde' ? finde(d)
     : id === 'hoy' ? d.getDay() === new Date(ahora).getDay() : NOMBRES[d.getDay()] === id)
   return {
     semana: id === 'hoy' ? [hoy] : semana.filter(d => vale(d) && diaDe(d.getTime()) <= hoy).map(d => diaDe(d.getTime())),
     mes: atras(28).filter(vale).map(d => diaDe(d.getTime())),
     ano: atras(364).filter(vale).map(d => diaDe(d.getTime())),
+    historico: atras(primero ? Math.max(364, Math.round((mediodia - new Date(`${primero}T12:00:00`).getTime()) / DIA)) : 364)
+      .filter(vale).map(d => diaDe(d.getTime())),
   }
 }
 // Lo de una casilla pulsada de «Cuándo lo usas» (28-nov: «que los cuadrados sean clicables», en
 // una tarjeta, «de forma que veas claro la media o lo de ese día, tanto de la hora como de la semana»): lo de esa hora y lo
-// del día entero, en cada modo, si lo hay (null, si no)
+// del día entero (o de la semana y del finde enteros, plegado), en cada modo, si lo hay (null, si no); y, con «Semana», en una
+// hora que aún no ha llegado, lo que te toca y lo que sueles gastar a esa hora (1-dic)
 export type TresModos = Record<ModoHoras, number | null>
-export type DetalleHora = { hora: TresModos; dia: TresModos }
-export function detalleHora(g: CuotaGlobal, ahora: number, fila: string, hora: number): DetalleHora {
-  const d = diasDeFila(fila, ahora)
-  const suma = (l: number[]) => l.reduce((s, x) => s + x, 0)
+export type DetalleHora = { hora: TresModos; dia: TresModos; toca?: number; suele?: number }
+export function detalleHora(g: CuotaGlobal, ahora: number, fila: string, hora: number, sem?: SemanaCuota): DetalleHora {
+  const s = sem ?? semanaDeLunes(ahora)
+  const d = diasDeFila(fila, ahora, Object.keys(g.horas).sort()[0])
+  const suma = (l: number[]) => l.reduce((acc, x) => acc + x, 0)
   const hayDatos = (dias: string[]) => dias.some(x => Array.isArray(g.horas[x]) && !(g.fuera ?? []).includes(x))
-  const deHoy = d.semana.length === 1 && d.semana[0] === diaDe(ahora)
-  const out: DetalleHora = { hora: { ano: null, mes: null, semana: null }, dia: { ano: null, mes: null, semana: null } }
-  for (const m of ['ano', 'mes', 'semana'] as ModoHoras[]) {
+  const n = fila === 'entre' ? 5 : fila === 'finde' ? 2 : 1
+  const out: DetalleHora = {
+    hora: { historico: null, ano: null, mes: null, semana: null }, dia: { historico: null, ano: null, mes: null, semana: null },
+  }
+  for (const m of ['historico', 'ano', 'mes'] as ModoHoras[]) {
     if (!d[m].length || !hayDatos(d[m])) continue
-    const v = mediaDe(g, d[m], ahora)
+    const v = mediaDe(g, d[m], ahora).map(x => x * n)
     out.dia[m] = suma(v)
-    // de hoy, una hora que aún no ha llegado no tiene nada que decir
-    out.hora[m] = m === 'semana' && deHoy && hora > new Date(ahora).getHours() ? null : v[hora] ?? 0
+    out.hora[m] = v[hora] ?? 0
+  }
+  // con «Semana», la fila tal como se ve: lo de esta semana de la cuota, y lo que te toca en una hora que aún no ha llegado
+  const f = filaSemana(g, ahora, s, fila)
+  if (f?.alguna) {
+    out.dia.semana = suma(f.valores)
+    out.hora.semana = f.pasada[hora] ? f.valores[hora] ?? 0 : null
+  }
+  const k = f?.claves[hora]
+  const t = k ? s.toca?.horas[k] : undefined
+  if (k && typeof t === 'number') {
+    out.toca = t
+    out.suele = s.toca?.suele[k] ?? 0
   }
   return out
 }

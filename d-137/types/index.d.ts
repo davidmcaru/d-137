@@ -81,6 +81,9 @@ export type Hecho = { t: number; texto: string }
 // Lo de un día de una sesión: los dólares y lo que hizo y, desde el 28-oct, también hora a hora (usdH, 24 cifras) y sus
 // tokens (tok, y tokH hora a hora), para cortar la semana a la hora en que se renueva
 export type DiaRegistro = { usd: number; hechos: Hecho[]; usdH?: number[]; tok?: number; tokH?: number[] }
+// Lo hecho de una sesión, sin caducar (d-137/hecho/<id>.json; desde el 1-dic, para «Lo hecho» de Cuota por mes y por
+// año: el registro solo recuerda nueve días), con su personaje y su rótulo, para enseñarlo aunque ya no esté abierta
+export type HechosSesion = { id: string; tag: string; rotulo: string; nombre?: string; hechos: Hecho[] }
 // Lo de toda la sesión para el bloque de 3 × 3 de Marty (desde el 28-oct), también de las sesiones de las que sigue:
 // cuándo empezó, el rato que ha trabajado y el más largo (en ms), los tokens del rato que más gastó, lo que pesa en
 // dólares ese rato y toda la sesión (para repartir su coste), sus tokens y los archivos que ha tocado
@@ -140,7 +143,8 @@ export type Cuenta = {
 // Lo de todas las sesiones que ha habido, para la ficha de Doc: cuántas son y desde cuándo
 export type TotalesHistorico = Cuenta & { n: number; desde: number }
 // La cuota de todas (d-137/cuota.json), que escribe una sola sesión: el % de la semana al empezar y al acabar
-// cada día, y lo gastado en cada hora (desde el 28-nov, un año); y los días apartados, con datos falsos, que no cuentan
+// cada día, y lo gastado en cada hora (sin límite desde el 1-dic, para el histórico; del 28-nov al 1-dic, 400 días); y
+// los días apartados, con datos falsos, que no cuentan
 // (`fuera`: el 11 y el 12-nov, cuando se mezclaron lecturas de dos semanas)
 export type CuotaGlobal = {
   ultimo?: { pct: number; cuando: number; resetsAt?: string }
@@ -184,6 +188,8 @@ declare module 'claude-code' {
       // lo mismo, de esta semana de la cuota (desde que se renovó) y de todo
       historicoSemana: TotalesHistorico | null
       historicoTodo: TotalesHistorico | null
+      // lo hecho de cada sesión, sin caducar (d-137/hecho; 1-dic)
+      hechosGuardados: HechosSesion[]
       reparto: Reparto | null
       pestana: Pestana
       abiertos: Record<string, boolean>
@@ -213,6 +219,8 @@ declare module 'claude-code' {
       entregadoDesde: number
       // de qué es la media de «La semana, día a día»: mes, trimestre o ano (28-nov)
       semanaMedia: string
+      // si se ven las cifras de esa media, con el ojo de sus botones; por defecto, no (1-dic)
+      semanaCifras: boolean
       confirma: string
       franjaMenu: string | null
     }
