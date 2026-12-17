@@ -5,11 +5,12 @@
 import type { RenderElement } from 'claude-code'
 
 import type { Entrega, Ficha } from '../types'
+import { cuotas } from './calculos'
 import type { Acciones, Datos, El } from './comun'
 import {
-  abiertoDe, AMARILLO, bloqueTotales, cabecera, corto, diaCorto, diaDicho, dibujo, duracion, ESTADOS, estadoDe, ficha, figuraEn, hace, hora, ico,
+  abiertoDe, AMARILLO, bloqueTotales, cabecera, CIAN, corto, diaCorto, diaDicho, dibujo, duracion, ESTADOS, estadoDe, ficha, figuraEn, hace, hora, ico,
   insigniaCabe, marcaEn, mini, desdeDe, mmss, tiempoCorto,
-  nombreArchivo, pct, pct0, porFilaDe, pulsable, rejilla, tamFigura, tarjeta, toque, VERDE, vistaPasos,
+  nombreArchivo, pct0, porFilaDe, pulsable, rejilla, tamFigura, tarjeta, toque, VERDE, vistaPasos,
 } from './comun'
 import type { PasoVista } from './comun'
 import { TIPOS, tareasDe } from './genio'
@@ -18,7 +19,7 @@ import { AJUSTES, porNombre } from './ajustes'
 import { fichaDe, marcaFicha, genioDe } from './dibujos'
 import { delPeriodo, desdeValido, VENTANA } from './entregado'
 import { diaDe, esperaA, nombreDe, nombreTag, restoDe } from './fichas'
-import { tramoCascada } from './graficas'
+import { lineal, tramoCascada } from './graficas'
 import { boton, chip, estadoEt, grueso, leyenda, mezcla, separador, T, unaVez, zonaLista } from './kit'
 import { selectorPersonajes } from './selector'
 
@@ -133,6 +134,7 @@ export function pestanaMarty(el: El, d: Datos, a: Acciones, cambiados: string[])
   const irA = est === 'espera' ? () => { a.ui('tocaSel', yo.id); a.ui('tocaPaso', 0); a.ui('pestana', 'pajaro') }
     : est === 'bloqueada' ? () => { a.ui('elegida', yo.id); a.ui('pestana', 'doc') } : null
   const eligiendo = d.ui.abiertos.selector === true
+  const van = cuotas(d.cuota, d.global, yo, d.otras, d.ahora)
   const abiertoF = abiertoDe(d, 'fichaMarty')
   const cabeza = ficha(el, {
     key: 'ficha',
@@ -162,12 +164,11 @@ export function pestanaMarty(el: El, d: Datos, a: Acciones, cambiados: string[])
     cols: d.cols,
     abajo: abiertoF ? bloqueSesion(el, d, yo) : undefined,
     filas: [
-      { etiqueta: 'Contexto', frac: (yo.contexto ?? 0) / 100, valor: typeof yo.contexto === 'number' ? pct0(yo.contexto) : '—',
-        color: (yo.contexto ?? 0) >= 85 ? ESTADOS.bloqueada.hex : (yo.contexto ?? 0) >= 60 ? AMARILLO : '#7cc4ff' },
-      // sin plan, lo dice (28-nov: salía «—», como si faltara algo)
-      { etiqueta: 'Pasos', frac: pasos.length ? hechos / pasos.length : 0, valor: pasos.length ? `${hechos}/${pasos.length}` : 'sin plan', color: VERDE },
-      // lo de hoy, contra lo que tocaría al día (la semana entre siete)
-      { etiqueta: 'Gasto hoy', frac: Math.min(1, (d.gasto ?? 0) / (100 / 7)), valor: pct(d.gasto), color: AMARILLO },
+      { etiqueta: 'Contexto', valor: typeof yo.contexto === 'number' ? pct0(yo.contexto) : '—', ...lineal((yo.contexto ?? 0) / 100,
+        (yo.contexto ?? 0) >= 85 ? ESTADOS.bloqueada.hex : (yo.contexto ?? 0) >= 60 ? AMARILLO : '#7cc4ff') },
+      // las dos cuotas, en vez de los pasos, que ya van en su tarjeta, y del gasto de hoy, que está en Cuota (17-dic)
+      { etiqueta: '5 h', valor: typeof van.horas === 'number' ? pct0(van.horas) : '—', ...lineal((van.horas ?? 0) / 100, VERDE, van.vaHoras) },
+      { etiqueta: 'Semana', valor: typeof van.semana === 'number' ? pct0(van.semana) : '—', ...lineal((van.semana ?? 0) / 100, CIAN, van.vaSemana) },
     ],
   })
   // mientras se elige, debajo de la ficha solo el selector

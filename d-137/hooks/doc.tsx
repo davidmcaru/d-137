@@ -13,8 +13,9 @@ import {
 } from './comun'
 import { fichaDe, marca, marcaFicha, pixelado, docDe } from './dibujos'
 import type { CaraDoc } from './dibujos'
+import { contada } from './graficas'
 import { esperaA, nombreCompleto, nombreDe, nombreTag, restoDe } from './fichas'
-import { SKILLS } from './atajos'
+import { pide, SKILLS } from './atajos'
 import { boton, chip, grueso, mezcla, numero, separador, T, unaVez } from './kit'
 
 const ORDEN: Est[] = ['trabaja', 'espera', 'bloqueada', 'parada']
@@ -38,9 +39,9 @@ export const mensajeBloqueo = (f: Ficha) =>
 // El recuadro del Marty en el panel de la elegida
 const CAJA_ELEGIDA = { w: 62, h: 72 }
 // Los dos botones de delante de «N sesiones» (5-nov), como el enlace y el ojo de la ficha de Sesión: escriben en la caja
-// tu skill de cierre de la sesión y la de lo pendiente (atajos.ts), con la frase entera, y no los mandan
-export const CIERRE = `Usa la skill ${SKILLS.cierre.nombre} (lee ${SKILLS.cierre.ruta}): cierra la sesión.`
-export const PENDIENTES = `Usa la skill ${SKILLS.pendientes.nombre} (lee ${SKILLS.pendientes.ruta}): ¿qué queda pendiente?`
+// la skill de cierre de la sesión y la de lo pendiente, que trae el mod (atajos.ts), con la frase entera, y no los mandan
+export const CIERRE = pide(SKILLS.cierre, 'cierra la sesión.')
+export const PENDIENTES = pide(SKILLS.pendientes, '¿qué queda pendiente?')
 
 export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
   const { Box, Text, Button, Select } = el
@@ -95,9 +96,9 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
       </Box>
     ) : undefined,
     filas: [
-      { etiqueta: 'Trabajan', frac: n.trabaja / total, valor: String(n.trabaja), color: ESTADOS.trabaja.hex },
-      { etiqueta: 'Esperan', frac: n.espera / total, valor: String(n.espera), color: ESTADOS.espera.hex },
-      { etiqueta: 'Bloqueadas', frac: n.bloqueada / total, valor: String(n.bloqueada), color: ESTADOS.bloqueada.hex },
+      { etiqueta: 'Trabajan', valor: String(n.trabaja), ...contada(n.trabaja, total, ESTADOS.trabaja.hex) },
+      { etiqueta: 'Esperan', valor: String(n.espera), ...contada(n.espera, total, ESTADOS.espera.hex) },
+      { etiqueta: 'Bloqueadas', valor: String(n.bloqueada), ...contada(n.bloqueada, total, ESTADOS.bloqueada.hex) },
     ],
   })
 

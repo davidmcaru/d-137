@@ -1,24 +1,26 @@
 // Prueba de D-137 (las cinco pestañas, 26-oct) con el banco de pruebas de Claude Code: las fichas de otras
 // sesiones (una de los mods de antes), el choque, el freno de git, una orden en segundo plano con su progreso y su fin,
 // un agente, lo entregado, las decisiones con su contexto, el registro del día, las cinco pestañas en el escritorio y
-// en la terminal, Decisión con «Mandar a…», la respuesta que llega de otro panel y la franja. Va en una copia del mod, en
+// en la terminal, Decisión con «Mandar a…» y la respuesta que llega de otro panel. Va en una copia del mod, en
 // su raíz, no en el que se instala. Imprime cada árbol entre marcas («ARBOL:<nombre>») para verlo en una maqueta
 import { expect, mock, test } from 'claude-code/testing'
 
 import { leeAjustes } from './hooks/ajustes'
 import {
-  apunta, detalleHora, diasDeFila, gastadoDesde, horasDe, porSesion, semanaDiaADia, siguienteVentana, tocaHasta, ventanaSemana,
+  apunta, detalleHora, diasDeFila, gastadoDesde, horasDe, porSesion, semanaDiaADia, siguienteVentana, tocaHasta, ventanaSemana, cincoHoras, deEstaCuenta, puntosPorDolar, barraDe, deOtraCuenta, semanaPasada, siguienteBarra,
 } from './hooks/calculos'
 import { delPeriodo, desdeValido, desplaza, juntaEntregas, VENTANA, visibles } from './hooks/entregado'
-import { nombreHerramienta } from './hooks/register'
+import { leeTranscripcion, nombreHerramienta } from './hooks/register'
 import { dolares, esEsta, letra, millones } from './hooks/comun'
 import { cabezaDe, marty, spriteDe } from './hooks/dibujos'
-import { diaDe, esperaA, nombreTag, restoDe, rotuloDe, TAGS } from './hooks/fichas'
+import { diaDe, esperaA, nombreTag, restoDe, rotuloDe, TAGS, horasDeOtra } from './hooks/fichas'
+import { pide } from './hooks/atajos'
 import { CIERRE, PENDIENTES } from './hooks/doc'
 import { idsEnDiscoGuardados, menosUsado, repartoDe } from './hooks/reparto'
 import { esteMes, historicoDe, juntaHechos, mesesDe, totalesDe } from './hooks/historico'
 import { informeHtml } from './hooks/informe'
-import { AZUL_SUELE, barrasCasillaSvg, colorHora, filaHorasSvg, semanaSvg } from './hooks/graficas'
+import { AZUL_SUELE, barrasCasillaSvg, colorHora, filaHorasSvg, contada, lineal, porDias } from './hooks/graficas'
+import { aTuRitmo, gastadoHora, linea, siguienteVista, tramos, vertical } from './hooks/semana'
 import { analiza, anterioresDe, entregaDe, rutasDe } from './hooks/sesion'
 import { tokensDe, usoDe } from './hooks/tokens'
 
@@ -27,7 +29,7 @@ const AHORA = new Date(2026, 10, 15, 11, 0, 0).getTime()
 const norma = (r: unknown) => String(r).replace(/\\/g, '/').replace(/\/$/, '')
 const PANE = { title: 'D-137', isFocused: false, bodyColumns: 58, placement: 'dock', scroll: { offset: 0, bodyRows: 200 }, view: {} }
 
-test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($, on) => {
+test('D-137: fichas, frenos, Activo, Decisión, Cuota y panel', async ($, on) => {
   const reloj = mock.clock(on, { now: AHORA })
   mock.env(on, { USERPROFILE: 'C:\\Users\\prueba' })
   const fs = new Map<string, { text: string; mtimeMs: number }>()
@@ -136,9 +138,6 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   fs.set('C:/Proyectos/mi-web/imagenes/viejo.png', { text: 'png', mtimeMs: AHORA - 5 * 3600000 })
   fs.set('C:/Proyectos/mi-web/bocetos/p1.html', { text: '<p>', mtimeMs: AHORA - 48 * MIN })
   fs.set('C:/Proyectos/mi-web/scripts/hacer.cjs', { text: '//', mtimeMs: AHORA - 3 * 86400000 })
-  // los atajos de la franja que abren algo (atajos.ts): la página de la cabeza de Doc y Analizar Pro (Analizar, no)
-  fs.set(`${CASA}/atajos/Panel.html`, { text: '<p>', mtimeMs: AHORA - 3 * 86400000 })
-  fs.set(`${CASA}/atajos/Analizar Pro.cmd`, { text: '@echo off', mtimeMs: AHORA - 3 * 86400000 })
 
   // sin distinguir mayúsculas, como Windows (el mod pasa las rutas a minúsculas para compararlas)
   on('fs.list', (_, e: any) => {
@@ -550,15 +549,16 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   // esta, Mutante, el elegido en el selector
   const arbolDoc = JSON.stringify(await ui.drawn())
   for (const tag of ['Liz', 'M-03', 'M-05', 'M-04']) expect(arbolDoc).toContain(dentro(marty(tag)))
-  // delante de «N sesiones», los dos botones de Todas (5-nov): el de la izquierda escribe en la caja tu skill de cierre
-  // de la sesión, y el de la derecha, la de lo pendiente (atajos.ts), sin mandarlas
+  // delante de «N sesiones», los dos botones de Todas (5-nov): el de la izquierda escribe en la caja la skill de cierre
+  // de la sesión, y el de la derecha, la de lo pendiente, que trae el mod (atajos.ts), sin mandarlas
   await ui.press({ key: 'doc-cierre' })
   await reloj.settle()
   expect(puestos.at(-1)).toBe(`insert: ${CIERRE}`)
   await ui.press({ key: 'doc-pendientes' })
   await reloj.settle()
   expect(puestos.at(-1)).toBe(`insert: ${PENDIENTES}`)
-  expect(CIERRE).toBe('Usa la skill Cierre de sesión (lee ~/.claude/skills/cierre/SKILL.md): cierra la sesión.')
+  expect(CIERRE).toBe('Usa la skill d-137:cierre: cierra la sesión.')
+  expect(pide({ nombre: 'Cierre', ruta: '~/mia.md' }, 'cierra la sesión.')).toBe('Usa la skill Cierre (lee ~/mia.md): cierra la sesión.')
   // con su ficha desplegada, el bloque de todas las de este mes, del día 1 a hoy (3-nov): de momento, esta, que guarda
   // lo suyo y trae lo de la sesión de la que sigue
   await tiene(/Del 1 al 15 de nov\. · 1 sesión/, /Activa[ |]*1:55\u00a0h/, /4,30\u00a0M/, /2,00\u00a0\$/, /Archivos[ |]*6/)
@@ -648,7 +648,7 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   await vuelca('genio-acabados')
 
   await ui.press({ key: 'tab-portales' })
-  await tiene(/Cuota y día/, /de la semana/, /Por sesión/, /Cuándo lo usas/, /Lo hecho/)
+  await tiene(/Cuota y día/, /Por sesión/, /Cuándo lo usas/, /Lo hecho/)
   await vuelca('portales')
   // en un panel estrecho (44 columnas, unos 350 px), los botones de «Cuándo lo usas» y los periodos de «Lo hecho», en su
   // propia fila, debajo; en uno ancho, en la del título (1-dic)
@@ -769,11 +769,11 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   await ui.press({ key: 'pl-dia' })
   await tiene(/La semana, día a día/, /semana y hoy/, /Vista semanal/)
   // la media de la semana día a día: la del mes, por defecto, la del año o la de todo el histórico (28-nov y 1-dic)
-  await tiene(/tu media de ese día, del último mes/)
+  await tiene(/tu media del mes/)
   await ui.press({ key: 'sem-historico' })
-  await tiene(/tu media de ese día, de todo el histórico/)
+  await tiene(/tu media histórica/)
   await ui.press({ key: 'sem-ano' })
-  await tiene(/tu media de ese día, del último año/)
+  await tiene(/tu media del año/)
   await ui.press({ key: 'sem-mes' })
   // sus botones, de izquierda a derecha: histórico, año y mes, y el ojo a la derecha del todo, sin trimestre (1-dic)
   const tira = await dibujado()
@@ -786,14 +786,26 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   const alto = (k: string) => Number(new RegExp(`"key":"${k}-k"[^]*?"height":(\\d+)`).exec(tira)?.[1])
   expect([alto('dia-per-mes'), alto('dia-per-hoy'), alto('dia-todas')]).toEqual([26, 26, 26])
   // el ojo: por defecto, sin las cifras de la media; pulsado, con ellas, y otra vez, sin ellas. Sus rayas, siempre
-  const cifrasMedia = (t: string) => (t.match(/fill=\\"#e2b93b\\" font-family/g) ?? []).length
-  const rayasMedia = (t: string) => (t.match(/height=\\"2\\" fill=\\"#e2b93b\\"/g) ?? []).length
+  const cifrasMedia = (t: string) => (t.match(/<text [^>]*fill=\\"#e2b93b\\"/g) ?? []).length
+  const rayasMedia = (t: string) => (t.match(/width=\\"36\\" height=\\"2\\" rx=\\"1\\" fill=\\"#e2b93b\\"/g) ?? []).length
   expect([cifrasMedia(tira), rayasMedia(tira) > 0]).toEqual([0, true])
   await ui.press({ key: 'sem-ojo' })
   const conOjo = await dibujado()
   expect([cifrasMedia(conOjo) > 0, rayasMedia(conOjo)]).toEqual([true, rayasMedia(tira)])
   await ui.press({ key: 'sem-ojo' })
   expect(cifrasMedia(await dibujado())).toBe(0)
+  // las cuatro vistas de la semana, con el botón de su esquina, y de vuelta a la primera; sin la media, tampoco sus botones
+  await ui.press({ key: 'sem-vista' })
+  await tiene(/tu media del mes/)
+  expect([(await dibujado()).includes('"sem-filas"'), (await dibujado()).includes('"sem-ojo"')]).toEqual([true, true])
+  await ui.press({ key: 'sem-vista' })
+  await tiene(/por dónde va la semana/)
+  expect(await dibujado()).not.toContain('"sem-ojo"')
+  await ui.press({ key: 'sem-vista' })
+  await tiene(/lo gastado/, /a tu ritmo, /, /lo justo/)
+  await ui.press({ key: 'sem-vista' })
+  await tiene(/tu media del mes/)
+  expect([(await dibujado()).includes('"sem-filas"'), (await dibujado()).includes('"sem-ojo"')]).toEqual([false, true])
   await vuelca('portales-abierto')
   await ui.unmount()
 
@@ -802,6 +814,9 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   for (const p of ['marty', 'doc', 'pajaro', 'genio', 'portales']) {
     await terminal.press({ key: `tab-${p}` })
     expect((await terminal.findAll({})).length).toBeGreaterThan(5)
+    // y ningún botón en blanco
+    const botones = (await terminal.findAll({ type: 'Button' })) as { key?: string; text?: string }[]
+    expect(botones.filter(b => !String(b.text ?? '').replace(/[\u2800\s]/g, '')).map(b => b.key)).toEqual([])
   }
   await terminal.unmount()
 
@@ -851,106 +866,40 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota, panel y franja', async ($
   const otro: any = await $.session.receive({ origin: { kind: 'peer' }, text: 'D-137 · respuesta: 1a' } as any)
   expect(otro?.consumed).toBeUndefined()
 
-  // La franja de encima del mensaje
-  const franja: any = await $.ui.mount({
-    plugin: 'd-137', surface: 'desktop', component: 'AbovePrompt',
-    props: { hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 90, scroll: { offset: 0, bodyRows: 9 }, view: {} },
-  } as any)
-  console.log(`ARBOL:franja:${JSON.stringify(await franja.drawn())}`)
-  // lo de la franja va donde esté el cursor, sin borrar lo escrito (28-oct), con su espacio si iría pegado
-  caja = { text: 'mira esto', cursor: 9 }
-  await franja.press({ key: 'fr-fotos-p' })
-  caja = { text: '', cursor: 0 }
-  // Commit despliega su menú; la opción escribe en la caja y lo cierra
-  await franja.press({ key: 'fr-commit-p' })
-  await reloj.settle()
-  console.log(`ARBOL:franja-commit:${JSON.stringify(await franja.drawn())}`)
-  await franja.press({ key: 'fr-op-e2e-b' })
-  await reloj.settle()
-  expect(puestos.slice(-2)).toEqual([
-    'insert:  Usa la skill Fotos (lee ~/.claude/skills/fotos/SKILL.md): ',
-    'insert: Haz commit de todo lo que haya pendiente, agrupándolo en el número de commits que veas que tenga más sentido por ' +
-      'el trabajo que se ha realizado; después, haz push del commit o los commits a la rama correspondiente, con [e2e] al ' +
-      'final del mensaje del último commit, para que GitHub lance la suite E2E.',
-  ])
-  // la cabeza de Doc abre su página (atajos.ts), como con doble clic (un .cmd se ejecutaría)
-  const antes3 = ordenes.length
-  await franja.press({ key: 'fr-panel-p' })
-  await reloj.settle()
-  const panelG = ordenes.slice(antes3).find(o => o[0] === 'powershell.exe')
-  expect(deUtf16(String(panelG?.[panelG.length - 1] ?? ''))).toContain('Panel.html')
-  expect(deUtf16(String(panelG?.[panelG.length - 1] ?? ''))).toContain('Start-Process explorer.exe')
-  expect(JSON.stringify(await franja.drawn())).not.toContain('fr-op-e2e')
-  await franja.press({ key: 'fr-mas-p' })
-  await reloj.settle()
-  console.log(`ARBOL:franja-mas:${JSON.stringify(await franja.drawn())}`)
-  await franja.press({ key: 'fr-op-analizar-pro-b' })
-  expect(ordenes.some(o => o.some(x => x.endsWith('Analizar Pro.cmd')))).toBe(true)
-  // sin su .cmd, Analizar no abre nada: el aviso dice dónde se cambia su ruta
-  const antes4 = ordenes.length
-  await franja.press({ key: 'fr-mas-p' })
-  await franja.press({ key: 'fr-op-analizar-b' })
-  await reloj.settle()
-  expect(ordenes.slice(antes4).some(o => o.some(x => String(x).endsWith('Analizar.cmd')))).toBe(false)
-  // «Mods» deja /reload-plugins escrito en la caja (la app no deja que el mod lo lance) y manda la recarga a las demás
-  // que la entienden (otra2); a las de antes (otra1), no (28-oct). Al momento y sin avisos, también si la sesión
-  // trabaja: una orden mandada a mitad de turno espera a que acabe (30-oct)
-  const mandados0 = mensajes.length
-  const puestos0 = puestos.length
-  const avisos0 = avisos.length
-  const copiados0 = copiados.length
-  caja = { text: '', cursor: 0 }
-  await franja.press({ key: 'fr-mas-p' })
-  await franja.press({ key: 'fr-op-recargar-b' })
-  await reloj.settle()
-  const recargas = mensajes.slice(mandados0).filter(m => m.text === 'D-137 · recarga el mod')
-  expect(recargas.map(m => m.to?.sessionId ?? m.to)).toEqual(['otra2'])
-  const escritas = () => puestos.slice(puestos0).filter(p => p === '/reload-plugins').length
-  // esta sesión está trabajando (t4), y se escribe ya; al acabar su turno, no otra vez
-  expect(escritas()).toBe(1)
-  expect(avisos.slice(avisos0)).toEqual([])
   await $.turn.complete({ turnId: 't4', answer: 'ok', text: 'ok', durationMs: 1000, isAborted: false, reason: 'answer' } as any)
   await reloj.advance(400)
   await reloj.settle()
-  expect(escritas()).toBe(1)
-  expect(corridas).not.toContain('reload-plugins')
-  // con algo escrito en la caja no lo pisa: la copia y lo dice
-  caja = { text: 'a medio escribir', cursor: 16 }
-  await franja.press({ key: 'fr-mas-p' })
-  await franja.press({ key: 'fr-op-recargar-b' })
-  await reloj.settle()
-  expect(escritas()).toBe(1)
-  expect(copiados.slice(copiados0)).toEqual(['/reload-plugins'])
-  expect(avisos.slice(avisos0)).toHaveLength(1)
-  caja = { text: '', cursor: 0 }
-  await franja.unmount()
-  // y la que recibe la recarga de otra sesión (con el marco con el que llega de verdad) la deja escrita en su caja, ya,
+  // la que recibe la recarga de otra sesión, del botón «Mods» de su barra (con el marco con el que llega de verdad), la deja escrita en su caja, ya,
   // sin pasársela a Claude; si tienes algo escrito, al acabar su turno y sin tocar el portapapeles; de alguien sin el
   // mod, llega como cualquier mensaje
   const MARCO = (cuerpo: string) => `Another Claude session sent a message:\n<cross-session-message from="uds:x" from-session="local_web" from-name="Web-02" from-mode="bypass" from-plugin="d-137">\n${cuerpo}\n</cross-session-message>\n\nThis came from another Claude session — not typed by your user.`
-  const recibe: any = await $.session.receive({ origin: { kind: 'peer', plugin: 'd-137' }, text: MARCO('D-137 · recarga el mod') } as any)
+  const puestos0 = puestos.length
+  const copiados0 = copiados.length
+  const escritas = () => puestos.slice(puestos0).filter(p => p === '/reload-plugins').length
+  caja = { text: '', cursor: 0 }
+  const recibe: any = await $.session.receive({ origin: { kind: 'peer', plugin: 'barra' }, text: MARCO('D-137 · recarga el mod') } as any)
   expect(String(recibe?.consumed ?? '')).toContain('recarga')
   await reloj.advance(400)
   await reloj.settle()
-  expect(escritas()).toBe(2)
+  expect(escritas()).toBe(1)
   await $.turn.start({ text: 'otra cosa', turnId: 't9' } as any)
   const enTurno: any = await $.session.receive({ origin: { kind: 'peer', plugin: 'd-137' }, text: MARCO('D-137 · recarga el mod') } as any)
   expect(String(enTurno?.consumed ?? '')).toContain('recarga')
   await reloj.advance(400)
   await reloj.settle()
-  expect(escritas()).toBe(3)
+  expect(escritas()).toBe(2)
   caja = { text: 'a medio escribir', cursor: 16 }
   const conTexto: any = await $.session.receive({ origin: { kind: 'peer', plugin: 'd-137' }, text: MARCO('D-137 · recarga el mod') } as any)
   expect(String(conTexto?.consumed ?? '')).toContain('recarga')
   await reloj.advance(400)
   await reloj.settle()
-  expect(escritas()).toBe(3)
-  expect(copiados.slice(copiados0)).toEqual(['/reload-plugins'])
+  expect(escritas()).toBe(2)
+  expect(copiados.slice(copiados0)).toEqual([])
   caja = { text: '', cursor: 0 }
   await $.turn.complete({ turnId: 't9', answer: 'hecho', text: 'hecho', durationMs: 1000, isAborted: false, reason: 'answer' } as any)
   await reloj.advance(400)
   await reloj.settle()
-  expect(escritas()).toBe(4)
+  expect(escritas()).toBe(3)
   // lo que pide ■ en el panel de otra sesión se para aquí, sin pasárselo a Claude; si ya no corre, sale igual de lo que
   // sigue en marcha; y si no se puede, se lo dice, y aquella lo enseña
   await $.tool.call({ tool: 'Bash', command: 'python largo.py', description: 'Un render largo', run_in_background: true } as any)
@@ -1499,6 +1448,46 @@ test('El personaje de cada sesión: reabrirla otro día, la nueva, la reserva y 
   expect(ficha('cli-5').tag).toBe('M-01')
 })
 
+// Una transcripción de más de 4 MiB se lee por PowerShell: la primera vez, entera; cuando crece, solo desde su última
+// línea, que tiene que seguir igual (16-dic). Aquí el guion no corre: se le dan sus respuestas, en trozos, como llegan
+test('Las transcripciones grandes: cuando crecen, solo lo nuevo', async () => {
+  const ordenes: string[] = []
+  let sale: string[] = []
+  const motor = { process: { spawn: (o: { argv: string[] }) => {
+    ordenes.push(o.argv.at(-1) ?? '')
+    const r = sale.shift() ?? ''
+    return (async function* () {
+      yield { stream: 'stderr', text: '#9' }
+      yield { stream: 'stdout', text: r.slice(0, 5) }
+      yield { stream: 'stdout', text: r.slice(5) }
+    })()
+  } } }
+  const lee = (size: number, recuerda = true) => leeTranscripcion(motor, { ruta: 'C:/x/larga.jsonl', size, mtimeMs: size }, recuerda)
+  // dos a la vez, como al abrir la sesión: la segunda espera y no la lee otra vez
+  sale = ['{"a":1}\n{"b":2}\n#8\n']
+  expect(await Promise.all([lee(5e6), lee(5e6)])).toEqual(['{"a":1}\n{"b":2}\n', '{"a":1}\n{"b":2}\n'])
+  // sin cambios, no se vuelve a leer
+  expect(await lee(5e6)).toBe('{"a":1}\n{"b":2}\n')
+  expect(ordenes.length).toBe(1)
+  // ha crecido: se pide desde la última línea, que no sale dos veces
+  sale = ['{"b":2}\n{"c":"#3"}\n#16\n']
+  expect(await lee(6e6)).toBe('{"a":1}\n{"b":2}\n{"c":"#3"}\n')
+  expect(ordenes.length).toBe(2)
+  expect(ordenes[1]).not.toBe(ordenes[0])
+  // su última línea ya no es la misma: entera otra vez, como la primera
+  sale = ['{"z":0}\n#16\n', '{"a":1}\n{"z":0}\n#8\n']
+  expect(await lee(7e6)).toBe('{"a":1}\n{"z":0}\n')
+  expect(ordenes.slice(2).map(o => o === ordenes[0])).toEqual([false, true])
+  // si se queda a medias (sin su «#»), lo de antes; y la vez siguiente se pone al día
+  sale = ['{"z":0}\n{"d"', '{"a":1}\n']
+  expect(await lee(8e6)).toBe('{"a":1}\n{"z":0}\n')
+  sale = ['{"z":0}\n{"d":4}\n#16\n']
+  expect(await lee(9e6)).toBe('{"a":1}\n{"z":0}\n{"d":4}\n')
+  // y las pequeñas, enteras, sin PowerShell
+  expect(await leeTranscripcion({ fs: { read: async () => 'corta' } }, { ruta: 'C:/x/corta.jsonl', size: 9, mtimeMs: 1 }, true)).toBe('corta')
+  expect(ordenes.length).toBe(6 + 1)
+})
+
 // Sin la app, las sesiones que siguen en el disco se listan una vez cada pocos minutos (revisión del 5-nov: con el selector
 // abierto se listaban cada 30 s); antes, si en el reparto aparece otra sesión, para que cuente
 test('Sin la app, lo que hay en el disco vale unos minutos', async () => {
@@ -1631,6 +1620,53 @@ test('Lo nuevo del 28-nov: herramientas, cuota, medias, una fila por sesión, lo
     ['D:\\Web\\index.html', 'creado'], ['C:\\tmp\\scratchpad\\captura.png', 'enviado'], ['D:\\Web\\tablero.cmd', 'chat']])
 })
 
+// Con dos cuentas: el miércoles 16 se usó otra hasta las 18:20, y salían juntas, 17 puntos de aquella y 10 de esta (17-dic)
+test('Dos cuentas: la cuota, las medias y lo de cada sesión, solo con la de ahora', async () => {
+  const a = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m, 0).getTime()
+  const AHORA = a(17, 12)
+  const tramos = [{ desde: 0, cuenta: 'mia' }, { desde: a(13, 2, 40), cuenta: 'otra' }, { desde: a(16, 18, 20), cuenta: 'mia' }]
+  // las horas de otra, por su mitad: el 13, desde las 3; el 14 y el 15, enteros; el 16, hasta las 17 (a las 18:30 ya era esta)
+  const otra = horasDeOtra(tramos, 'mia', '2026-12-09', AHORA)
+  expect(otra).toEqual({ '2026-12-13': `000${'1'.repeat(21)}`, '2026-12-14': '1'.repeat(24), '2026-12-15': '1'.repeat(24),
+    '2026-12-16': `${'1'.repeat(18)}000000` })
+  expect(horasDeOtra(tramos, 'otra', '2026-12-13', AHORA)).toEqual({ '2026-12-13': `111${'0'.repeat(21)}`,
+    '2026-12-16': `${'0'.repeat(18)}111111`, '2026-12-17': `${'1'.repeat(12)}${'0'.repeat(12)}` })
+  // con una sola cuenta, ninguna
+  expect(horasDeOtra([{ desde: 0, cuenta: 'mia' }], 'mia', '2026-12-09', AHORA)).toEqual({})
+  const una = (h: number, v: number) => Array.from({ length: 24 }, (_, i) => (i === h ? v : 0))
+  const g = { ultimo: { pct: 11, cuando: AHORA, resetsAt: '2026-12-23T03:00:00.000Z' }, otra,
+    dias: { '2026-12-09': { ini: 0, fin: 20 }, '2026-12-13': { ini: 95, fin: 98 }, '2026-12-16': { ini: 0, fin: 10 }, '2026-12-17': { ini: 10, fin: 11 } },
+    horas: { '2026-12-09': una(20, 20), '2026-12-13': una(1, 3), '2026-12-16': una(20, 10), '2026-12-17': una(1, 1) } }
+  const cuota = { semana: { pct: 11, resetsAt: '2026-12-23T03:00:00.000Z' } }
+  const dias = semanaDiaADia(g, cuota, AHORA, 4)
+  expect(dias.find(x => x.nombre === 'mié')?.valor).toBe(10)
+  // en las medias, el lunes y el martes con la otra no cuentan como cero: no son de esta cuenta (y antes del 9 no hay nada)
+  expect([dias.find(x => x.nombre === 'lun')?.media, dias.find(x => x.nombre === 'mar')?.media]).toEqual([null, null])
+  // ni las horas, en «Cuándo lo usas»: los miércoles a las 10, solo cuenta el 9 (el 16 era la otra); a las 20, los dos
+  const mie = (h: number, o?: Record<string, string>) => horasDe({ ...g, otra: o }, AHORA, true, 'mes').find(f => f.id === 'mié')?.valores?.[h]
+  expect([mie(20, otra), mie(10, otra)]).toEqual([15, 0])
+  const conDiez = { ...g, otra, horas: { ...g.horas, '2026-12-09': una(10, 8) } }
+  expect(horasDe(conDiez, AHORA, true, 'mes').find(f => f.id === 'mié')?.valores?.[10]).toBe(8)
+  expect(horasDe({ ...conDiez, otra: undefined }, AHORA, true, 'mes').find(f => f.id === 'mié')?.valores?.[10]).toBe(4)
+  // lo de cada sesión: sin lo que gastó en las horas de la otra; una que solo se usó con ella no sale
+  const reg = (id: string, usdH: number[]) => ({ id, tag: 'Beth', rotulo: id, nombre: id, dias: {
+    '2026-12-16': { usd: usdH.reduce((s, v) => s + v, 0), hechos: [], usdH, tok: 24, tokH: Array.from({ length: 24 }, () => 1) } } })
+  const regs = deEstaCuenta([reg('A', Array.from({ length: 24 }, () => 1)), reg('B', una(10, 5))], g)
+  expect(regs.map(r => [r.dias['2026-12-16']?.usd, r.dias['2026-12-16']?.tok])).toEqual([[6, 6], [0, 6]])
+  const filas = porSesion(regs, [], new Date('2026-12-16T03:00:00.000Z').getTime(), AHORA)
+  expect(filas.map(f => [f.id, f.usdSemana, f.tokSemana])).toEqual([['A', 6, 6], ['B', 0, 6]])
+  // y lo que vale cada dólar, solo con lo de esta: 10 + 1 puntos por los 6 $ del 16 (el 17 no hay gasto apuntado)
+  expect(puntosPorDolar(g, regs, AHORA)).toBe(10 / 6)
+  // las 5 horas, con la lectura más nueva de las de su cuenta, aunque esta sesión aún no sepa nada; la de otra, no
+  const f = (cuenta: string, horas: number, renuevaHoras: string) => ({ cuenta, lectura: { horas, renuevaHoras, cuando: AHORA } }) as any
+  const yo = { cuenta: 'mia' } as any
+  const luego = new Date(AHORA + 3600000).toISOString()
+  expect(cincoHoras({}, yo, [f('mia', 10, luego), f('otra', 60, luego)], AHORA)).toEqual({ pct: 10, fin: AHORA + 3600000 })
+  expect(cincoHoras({}, yo, [f('otra', 60, luego)], AHORA)).toBeNull()
+  // ya renovadas, cero
+  expect(cincoHoras({ horas: { pct: 80, resetsAt: new Date(AHORA - 60000).toISOString() } }, yo, [], AHORA)).toEqual({ pct: 0 })
+})
+
 // La lista desplegada de «Entregado», con su propio scroll (28-nov: «siempre visibles 5, 6 u 8… y anclado el
 // pie»): ocho a la vista; la rueda encima la mueve, y en sus bordes mueve el panel
 test('Lo entregado, con su scroll, y la semana de la cuota, con lunes y martes por venir', async () => {
@@ -1646,6 +1682,20 @@ test('Lo entregado, con su scroll, y la semana de la cuota, con lunes y martes p
     { ruta: 'c', tipo: 'creado', cuando: new Date(2026, 10, 20, 9).getTime() }] as any
   expect(['hoy', 'semana', 'todo'].map(p => delPeriodo(l, p, AHORA).map(x => x.ruta).join(''))).toEqual(['a', 'ab', 'abc'])
 
+  // La barra de arriba de Cuota (17-dic): de entrada, la otra cuenta si la hay y, si no, lo de hoy; su botón pasa de lo de hoy a la
+  // semana pasada y, si la hay, a la otra cuenta
+  expect([barraDe('', true), barraDe('', false), barraDe('otra', false), barraDe('pasada', false)]).toEqual(['otra', 'hoy', 'hoy', 'pasada'])
+  const pasa = (hay: boolean) => ['', 'hoy', 'pasada', 'otra'].map(v => siguienteBarra(v, hay))
+  expect([pasa(true), pasa(false)]).toEqual([['hoy', 'pasada', 'otra', 'hoy'], ['pasada', 'pasada', 'hoy', 'pasada']])
+  // la otra, con lo que llevaba la última vez, y a cero si ya se ha renovado (aquí, los viernes a las 8:00)
+  const V = new Date(2026, 11, 18, 8, 0, 0)
+  const suya = { nombre: 'Otra', pct: 94, resetsAt: V.toISOString() }
+  expect([deOtraCuenta(suya, V.getTime() - 84 * 3600000), deOtraCuenta(suya, V.getTime() + 84 * 3600000), deOtraCuenta({ nombre: '', pct: 5 }, 0)])
+    .toEqual([{ pct: 94, va: 0.5 }, { pct: 0, va: 0.5 }, { pct: 5 }])
+  // y la semana pasada: sus días y, de los dos en que se renovó, solo lo suyo
+  const I = new Date(2026, 11, 16, 4, 0, 0).getTime()
+  const gp = { horas: {}, dias: { '2026-12-09': { ini: 0, fin: 29, antes: 40 }, '2026-12-10': { ini: 29, fin: 58 }, '2026-12-15': { ini: 58, fin: 60 }, '2026-12-16': { ini: 0, fin: 10, antes: 3 } } } as any
+  expect([semanaPasada(gp, I), semanaPasada({ dias: {}, horas: {} } as any, I)]).toEqual([63, null])
   // La semana día a día: los siete días de la semana de la cuota, de lunes a domingo (28-nov: «lo que debería gastar
   // lunes y martes para acabar el miércoles al 100 %»): hoy, sábado 28, con el 50 % gastado y la renovación el miércoles 2
   const cuota = { semana: { pct: 50, resetsAt: '2026-12-02T03:00:00.000Z' } } as any
@@ -1662,34 +1712,59 @@ test('Lo entregado, con su scroll, y la semana de la cuota, con lunes y martes p
   const dias3 = { '2026-11-25': { ini: 0, fin: 3, antes: 0 }, '2026-11-27': { ini: 3, fin: 3, antes: 0 }, '2026-11-28': { ini: 3, fin: 7, antes: 0 } }
   const conCero = semanaDiaADia({ dias: dias3, horas: {}, fuera: ['2026-11-27'] } as any, cuota, AHORA)
   expect(conCero.map(d => d.valor)).toEqual([null, null, 3, 0, null, 4, null])
-  const cero = semanaSvg([{ dia: 'x', nombre: 'jue', valor: 0, media: null, toca: null, hoy: false, renueva: false }], 100)
-  expect([cero.includes('height="3.0" rx="1.5"'), cero.includes('>0,0</text>')]).toEqual([true, true])
-  // la media, con su cifra en el color de su raya (28-nov: «ponla con números encima o debajo… el mismo color de la
-  // línea»): encima de la raya; si ahí choca con la cifra de la barra, debajo
-  const dia = (valor: number | null, media: number, toca: number | null = null) =>
-    ({ dia: 'x', nombre: 'lun', valor, media, toca, hoy: false, renueva: false })
-  const svg = semanaSvg([dia(10, 20), dia(20, 19.5), dia(null, 5, 12)], 300)
-  const rayas = [...svg.matchAll(/<rect x="[^"]+" y="([\d.]+)" width="[^"]+" height="2" fill="#e2b93b"\/>/g)].map(m => Number(m[1]) + 1)
-  const cifras = [...svg.matchAll(/<text x="[^"]+" y="([\d.]+)"[^>]*fill="#e2b93b"[^>]*>([\d,]+)<\/text>/g)].map(m => [m[2], Number(m[1])] as const)
-  expect(cifras.map(c => c[0])).toEqual(['20,0', '19,5', '5,0'])
-  expect(cifras.map((c, i) => (c[1] < (rayas[i] ?? 0) ? 'encima' : 'debajo'))).toEqual(['encima', 'debajo', 'encima'])
-  // si la raya pasaría por la cifra de la barra (la media es algo mayor), la mayor arriba: la de la media, encima de la raya, y
-  // la de la barra, debajo (28-nov: «que quede el que tiene mayor número arriba»)
-  const otro = semanaSvg([dia(null, 22, 19.3), dia(5, 1)], 300)
-  const raya = Number(/<rect x="[^"]+" y="([\d.]+)" width="[^"]+" height="2" fill="#e2b93b"\/>/.exec(otro)?.[1]) + 1
-  const verde = Number(/<text x="[^"]+" y="([\d.]+)"[^>]*fill="#57c27a"[^>]*>19,3</.exec(otro)?.[1])
-  const amarilla = Number(/<text x="[^"]+" y="([\d.]+)"[^>]*fill="#e2b93b"[^>]*>22,0</.exec(otro)?.[1])
-  expect([verde > raya + 2, amarilla < raya - 2]).toEqual([true, true])
-  // sin las cifras de la media (el ojo, por defecto; 1-dic), las rayas siguen y las cifras de las barras se quedan
-  // donde estaban
-  const sinCifras = semanaSvg([dia(10, 20), dia(20, 19.5), dia(null, 5, 12)], 300, { cifrasMedia: false })
-  const deBarras = (x: string) => [...x.matchAll(/<text x="[^"]+" y="([\d.]+)"[^>]*fill="#(?:c9c9c4|9fe3ff|57c27a)"[^>]*>([\d,]+)</g)]
-    .map(m => `${m[2]}@${m[1]}`)
-  expect([/fill="#e2b93b" font-family/.test(sinCifras), [...sinCifras.matchAll(/height="2" fill="#e2b93b"/g)].length]).toEqual([false, 3])
-  expect(deBarras(sinCifras)).toEqual(deBarras(svg))
-  expect(deBarras(sinCifras).length).toBe(3)
-  // también la que la raya echaba debajo de ella: ahí se queda, sin saltar al pulsar el ojo
-  expect(deBarras(semanaSvg([dia(null, 22, 19.3), dia(5, 1)], 300, { cifrasMedia: false }))).toEqual(deBarras(otro))
+  // De pie: un día sin nada, con su barra mínima y su «0,0»; uno apartado, ni barra ni cifra; y la media, su raya siempre y su cifra,
+  // encima de la raya, solo con el ojo
+  const dia = (valor: number | null, media: number | null, toca: number | null = null, o = {}) =>
+    ({ dia: '2026-12-16', nombre: 'lun', valor, media, toca, hoy: false, renueva: false, ...o })
+  const cero = vertical([dia(0, null)])
+  expect([cero.includes('height="4" rx="2"'), cero.includes('>0,0</text>')]).toEqual([true, true])
+  expect(/<rect|>0,0</.test(vertical([dia(null, null)]))).toBe(false)
+  const tres = [dia(10, 20), dia(20, 19.5), dia(null, 5, 12)]
+  const ambar = (x: string) => [...x.matchAll(/<text x="[^"]+" y="([\d.]+)"[^>]*fill="#e2b93b"[^>]*>([\d,]+)</g)].map(m => [m[2], Number(m[1])] as const)
+  const rayas = (x: string) => [...x.matchAll(/y="([\d.]+)" width="36" height="2" rx="1" fill="#e2b93b"/g)].map(m => Number(m[1]))
+  expect(ambar(vertical(tres))).toEqual([])
+  expect(rayas(vertical(tres)).length).toBe(3)
+  expect(ambar(vertical(tres, true)).map((c, k) => [c[0], c[1] < (rayas(vertical(tres))[k] ?? 0)])).toEqual([['20,0', true], ['19,5', true], ['5,0', true]])
+  // las cifras de los días, siempre en su línea de arriba: con el ojo o sin él, no se mueven
+  const deArriba = (x: string) => [...x.matchAll(/<text x="[^"]+" y="14"[^>]*>([\d,]+)</g)].map(m => m[1])
+  expect([deArriba(vertical(tres)), deArriba(vertical(tres, true))]).toEqual([['10,0', '20,0', '12,0'], ['10,0', '20,0', '12,0']])
+  // En una sola barra: en orden desde la renovación, cada día con su parte del 100 %; el que no tiene sitio para su cifra va sin ella,
+  // y la de hoy se pone siempre
+  const barra = tramos([dia(null, null, 45, { dia: '2026-12-17', nombre: 'mar' }), dia(9, null, null, { nombre: 'lun' }), dia(1, null, null, { dia: '2026-12-15', nombre: 'dom' })], 0.5, 400)
+  expect([...barra.matchAll(/>([a-z]+)</g)].map(m => m[1])).toEqual(['lun', 'mar'])
+  expect([...barra.matchAll(/>([\d,]+)</g)].map(m => m[1])).toEqual(['9,0', '45,0'])
+  const conHoy = tramos([dia(9, null, null, { nombre: 'lun' }), dia(1, null, null, { dia: '2026-12-17', nombre: 'mar', hoy: true })], 0.5, 400)
+  expect([...conHoy.matchAll(/>([\d,]+|[a-z]+)</g)].map(m => m[1])).toEqual(['1,0', 'mar'])
+  expect(barra).toContain('x="1.00%" y="50" width="9.00%"')
+  // La línea: lo de cada hora, llevado a lo que dice la cuota (aquí, 3 puntos apuntados de los 6 que van); sin nada apuntado, recta
+  const H = 3600000
+  const D0 = new Date(2026, 11, 16, 4, 0, 0).getTime()
+  const horasDia = (o: Record<number, number>) => Array.from({ length: 24 }, (_, h) => o[h] ?? 0)
+  expect(gastadoHora({ '2026-12-16': horasDia({ 3: 9, 4: 1, 6: 2 }) }, 6, D0, D0 + 10 * H, D0 + 3 * H)).toEqual([[0, 0], [0.1, 2], [0.2, 2], [0.3, 6]])
+  expect(gastadoHora({}, 6, D0, D0 + 10 * H, D0 + 5 * H)).toEqual([[0, 0], [0.5, 6]])
+  // y cómo seguiría: hasta la renovación, o hasta el 100 %, con el día en que llegaría
+  const sigue = aTuRitmo({ '2026-12-16|9': 10, '2026-12-16|10': 20 }, 50, D0, D0 + 10 * H)
+  expect([sigue.acaba, sigue.dia, sigue.puntos]).toEqual([80, undefined, [[0.6, 60], [0.7, 80]]])
+  expect(aTuRitmo({ '2026-12-16|23': 10, '2026-12-17|0': 45, '2026-12-17|1': 9 }, 50, D0, D0 + 50 * H)).toEqual({ puntos: [[0.4, 60], [0.42, 100]], acaba: 100, dia: '2026-12-17' })
+  expect(linea([dia(6, null)], [[0, 0], [0.5, 6]], [])).toContain('>6 %</text>')
+  // el botón de la esquina pasa las cuatro y vuelve a la primera
+  expect(['vertical', 'horizontal', 'tramos', 'linea', undefined].map(siguienteVista)).toEqual(['horizontal', 'tramos', 'linea', 'vertical', 'horizontal'])
+  // Las barras de las fichas: lo lleno, en %, y la marca de por dónde va el tiempo, si se sabe; a cero, solo la pista
+  const blanca = /x="([\d.]+)%"[^>]*fill="#ffffff"/
+  expect([lineal(0.28, '#fff000', 0.55).barra.includes('width="28.00%"'), blanca.exec(lineal(0.28, '#fff000', 0.55).barra)?.[1]]).toEqual([true, '55.00'])
+  expect([blanca.test(lineal(0.5, '#fff000').barra), lineal(0, '#fff000', 0.1).barra.includes('#fff000')]).toEqual([false, false])
+  // las de las cuentas de Todas, Decisión y Activo: una parte por cada cosa, hasta 24
+  const partes = (x: string) => (x.match(/width="2" height="8"/g) ?? []).length
+  expect([partes(contada(3, 9, '#fff000').barra), contada(3, 9, '#fff000').barra.includes('width="33.33%"')]).toEqual([8, true])
+  expect([partes(contada(0, 1, '#fff000').barra), partes(contada(20, 40, '#fff000').barra)]).toEqual([0, 0])
+  // y la de la semana, con lo de hoy al final, en ámbar, y las iniciales de los días si no caben sus nombres
+  const siete = ['mié', 'jue', 'vie', 'sáb', 'dom', 'lun', 'mar'].map((nombre, k) => ({ nombre, hoy: k === 1 }))
+  const anchos = (x: string, color: string) => [...x.matchAll(new RegExp(`width="([\\d.]+)%"[^>]*fill="${color}"`, 'g'))].map(m => m[1])
+  const sem = porDias({ usado: 14, hoy: 4, va: 0.13, dias: siete, ancho: 170 }).barra
+  expect([anchos(sem, '#e2b93b'), anchos(sem, '#9fe3ff')]).toEqual([['14.00'], ['10.00']])
+  const nombres = (x: string) => [...x.matchAll(/>([^<>]+)<\/text>/g)].map(m => m[1]).join(' ')
+  expect([nombres(sem), nombres(porDias({ usado: 14, hoy: 4, va: 0.13, dias: siete, ancho: 110 }).barra), nombres(porDias({ usado: 14, hoy: 4, va: 0.13, dias: siete, ancho: 40 }).barra)])
+    .toEqual(['mié jue vie sáb dom lun mar', 'X J V S D L M', ''])
   // la media de cada día, la de ese día en las 4, 13 o 52 semanas de antes (28-nov: «mes, trimestre y año»): los días
   // sin nada desde el primero apuntado, como cero; los apartados, no cuentan. Los lunes de antes del 30: 23 (10), 16 (nada),
   // 9 (6) y 2 (20); y, en el trimestre, también el 26-oct (4), el primero apuntado

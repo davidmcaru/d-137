@@ -99,7 +99,7 @@ button.prim{background:#f4f3ee;color:#1b1b1f;border:0;font-weight:500}
 button.plano{background:none;border:0;padding:0;color:#f5f4ef;text-align:left;font-size:14px}
 input{flex:1;width:100%;background:#151514;border:1px solid #3d3d3a;border-radius:6px;color:#e8e6e3;padding:4px 8px;font:inherit;box-sizing:border-box}
 select{background:#2c2c2a;color:#e8e6e3;border:1px solid #464643;border-radius:6px;font:inherit;font-size:12px;padding:2px 4px}
-.franja{width:900px;background:#1e1e1c;padding:10px 14px;box-sizing:border-box}`
+.barra{width:900px;background:#1e1e1c;padding:10px 14px;box-sizing:border-box}`
 
 ;(async () => {
   const texto = fs.readFileSync(ENTRADA, 'utf8')
@@ -107,9 +107,9 @@ select{background:#2c2c2a;color:#e8e6e3;border:1px solid #464643;border-radius:6
   const navegador = await chromium.launch({ channel: 'chrome' })
   const pagina = await navegador.newPage({ viewport: { width: 940, height: 900 }, deviceScaleFactor: 1 })
   for (const [nombre, arbol] of arboles) {
-    const franja = nombre === 'franja'
+    const barra = nombre === 'barra'
     const html = `<!doctype html><meta charset="utf-8"><style>${CSS}</style>` +
-      (franja ? `<div class="franja" id="x">${pinta(arbol)}</div>`
+      (barra ? `<div class="barra" id="x">${pinta(arbol)}</div>`
         : `<div class="panel" id="x"><div class="cab"><span>D-137</span><span>⤢ ✕</span></div>${pinta(arbol)}</div>`)
     await pagina.setContent(html)
     await pagina.waitForTimeout(150)

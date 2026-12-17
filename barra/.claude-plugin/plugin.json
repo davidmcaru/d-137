@@ -1,0 +1,19 @@
+{
+  "name": "barra",
+  "version": "1.0.0",
+  "description": "Barra: botones en pixel art encima del mensaje, por carpetas, que escriben en la caja lo que más pides o abren un programa. Trae una muestra y los tuyos van en un archivo, que se lee sin recargar nada",
+  "author": { "name": "David M. Carrasco Ruiz", "url": "https://davidmcaru.com" },
+  "homepage": "https://github.com/davidmcaru/d-137#la-barra",
+  "repository": "https://github.com/davidmcaru/d-137",
+  "license": "MIT",
+  "keywords": ["claude-code", "mod", "barra", "botones", "pixel-art"],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "archivo": {
+      "type": "string",
+      "title": "Tu archivo de botones",
+      "description": "La ruta de tu botones.json, si lo quieres en otro sitio (por ejemplo, en el repo donde guardas tu configuración). Vacío: el de ~/.claude/barra, que se crea la primera vez con la muestra.",
+      "default": ""
+    }
+  }
+}

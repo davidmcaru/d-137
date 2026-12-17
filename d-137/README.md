@@ -1,7 +1,7 @@
 # D-137 por dentro
 
-El mod de Claude Code que pone junto al chat un panel con lo de todas las sesiones abiertas en el PC y, encima del
-mensaje, una franja de atajos. Por dentro se llama `d-137@d-137` (el plugin `d-137`, de su marketplace `d-137`), y su
+El mod de Claude Code que pone junto al chat un panel con lo de todas las sesiones abiertas en el PC. La barra de botones
+de encima del mensaje es otro, [`barra`](../barra/README.md), desde la 1.6.0. Por dentro se llama `d-137@d-137` (el plugin `d-137`, de su marketplace `d-137`), y su
 herramienta, `mcp__d-137__progreso`. Se instala con una línea, en una terminal con Claude Code (el resto de maneras,
 en el [README de la raíz](../README.md)):
 
@@ -11,15 +11,15 @@ en el [README de la raíz](../README.md)):
 
 ## Qué enseña
 
-Cinco pestañas, cada una con su ficha arriba (el dibujo en su marco, la línea grande, el nombre y tres filas de
-cuadritos). Cuatro estados, con su color y su tiempo: Trabaja (azul), Espera (naranja: te ha preguntado algo),
+Cinco pestañas, cada una con su ficha arriba (el dibujo en su marco, la línea grande, el nombre y tres filas con
+su barra). Cuatro estados, con su color y su tiempo: Trabaja (azul), Espera (naranja: te ha preguntado algo),
 Bloqueada (rojo: espera a otra sesión por un archivo) y Parada (gris: sin tarea). Las casillas de las sesiones llevan
 el borde y el fondo del color de su estado, y se abren pulsando en cualquier parte. Las fichas salen desplegadas de
 entrada, y cada una se pliega con su botón, a la derecha. La sesión de este panel lleva su nombre en cian en
 todas las pestañas, también si la app la reabre con otro id o tras /clear.
 
 - **Sesión** (esta sesión; su pestaña lleva la cabeza de su personaje): su ficha, con el contexto que
-  lleva gastado, los pasos y lo que ha gastado hoy de la cuota de la semana. El personaje con su «?» lleva a sus
+  lleva gastado y las dos cuotas, la de 5 horas y la de la semana, con la marca blanca de por dónde va su tiempo. El personaje con su «?» lleva a sus
   preguntas en Decisión, y con su «!», a Todas, donde se ve el bloqueo; arriba va el personaje, y debajo, el nombre entero
   de la sesión (si al instalarlo eliges juntar por el principio del nombre, arriba va además ese principio, el rótulo, y
   debajo, el resto), con dos botones pequeños delante: el que copia el enlace de la sesión y, a su derecha, el ojo, que
@@ -42,8 +42,9 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   por días, también lo de antes de reiniciar la app, con su propio scroll: ocho a la vista, que la rueda mueve con el
   ratón encima de la lista, y debajo dónde va y ▲ ▼, con el pie siempre a la vista.
 - **Todas** (todas las sesiones): su ficha (trabajan, esperan y bloqueadas), con dos botones pequeños delante de «N
-  sesiones», como los de Sesión: el ✓ escribe en la caja tu skill de cierre de la sesión y la lista, la de lo pendiente
-  (sus rutas, en `atajos.ts`), con la frase entera y sin mandarla; y, desplegada, el bloque de 3 × 3 de Marty con lo de
+  sesiones», como los de Sesión: el ✓ escribe en la caja la skill de cierre de la sesión y la lista, la de lo pendiente
+  (desde el 17-dic, las dos vienen con el mod, en `skills/`; para poner otras, su nombre y su ruta, en `atajos.ts`), con la
+  frase entera y sin mandarla; y, desplegada, el bloque de 3 × 3 de Marty con lo de
   todas las sesiones de este mes, del día 1 a hoy, también las cerradas y las borradas (del histórico; el de todos los
   meses, con `/historico`): sumado lo que se suma, y el rato más largo y el que más gastó, el de la que más, y con «≈» el
   coste si parte de él es estimado. Las sesiones, en
@@ -65,12 +66,13 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   agentes de todas las sesiones, activos o acabados, con su última línea y su avance, un bloque por sesión: `>_` abre una
   terminal que sigue su salida, ■ lo para (con una segunda pulsación; también lo de otra sesión, a la que se lo pide, si
   lleva esta versión del mod), ⧉ copia la dirección de un servidor y «Limpiar» quita los acabados.
-- **Cuota** (la cuota y el día): la semana, hoy y las 5 horas, y si te sobra o te falta para el ritmo de la semana;
-  desplegada, la semana de la cuota día a día, de lunes a domingo, con «se renueva» donde cambia (si se renueva el
-  miércoles, el lunes y el martes son los que aún quedan, con lo que tocaría; un día que ya ha llegado sin nada, con una
-  barra mínima y su «0,0») y, en cada día, su media, una raya ámbar,
-  la de todo el histórico, la del último año o la del último mes, según sus tres botones, con su cifra solo si se pulsa
-  el ojo de su derecha (por defecto, sin ella; las cifras de lo gastado y de lo que tocaría se ven siempre). Lo gastado por cada
+- **Cuota** (la cuota y el día): una barra que cambia el botón del título (lo de hoy, la semana pasada y, si usas dos cuentas de Claude en
+  el PC, la otra, que es la que sale de entrada), las 5 horas y la semana, partida en sus siete días y con lo de hoy en ámbar; la marca
+  blanca dice por dónde va el tiempo de cada cuota, y el título, si te sobra o te falta para el ritmo de la semana. Desplegada, la semana
+  día a día (`hooks/semana.tsx`), en cuatro vistas que pasa el botón de su esquina: de pie y tumbada, de lunes a domingo, con una raya a
+  trazos donde se renueva y tu media de cada día en ámbar, la histórica, la del año o la del mes, según sus tres botones, con su cifra
+  solo si se pulsa el ojo; la semana entera en una sola barra; y la línea, con lo gastado hora a hora, lo justo para llegar al 100 % y
+  hasta dónde llegarías a tu ritmo. Lo gastado por cada
   sesión desde que se renovó la semana, una fila por sesión de la app aunque la reabra con otro id, en dos barras (la de
   la semana y, debajo, la de hoy): plegado, las que han gastado hoy; desplegado, todas, y las cerradas, en gris; con el
   botón de la unidad: el %, los millones de tokens o los dólares a precio de la API. La semana empieza cuando se renueva la cuota:
@@ -87,14 +89,9 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   con su equis o con un clic en cualquier otro sitio del panel. Y «Lo hecho»: lo que acabó esta sesión o todas, de hoy, de esta semana, de
   este mes, de este año o todo.
 
-**La franja**, solo iconos pixelados, sin cajas: la cabeza de Doc (abre tu página o ejecuta tu `.cmd`, como con doble
-clic); Fotos, Música, Vídeos y Recortes, que escriben en la caja la skill que toca con la ruta entera de su documento
-(«Usa la skill Fotos (lee …): »), donde esté el cursor, sin borrar lo escrito y con un espacio si iría pegado a otra
-palabra; y, a la derecha, Más y Commit, que despliegan debajo su menú. En Más: Analizar y Analizar Pro (abren su `.cmd`); Trabajo, Estudios y Gustos, que
-escriben su skill como las de mano; «Mods», que deja `/reload-plugins` escrito en la caja de esta sesión y de las demás
-abiertas, para mandarlo con Enter; y «Compact», que escribe `/compact` con lo que hay que conservar. En Commit, de lo
-que se queda en local a lo que va al repo con más proceso: Cambios, Commit, Push, Cerrar-Tanda, Push+Ramas y Push+E2E,
-que escriben en la caja su orden entera, sin mandarla. Todas las rutas, en `hooks/atajos.ts`.
+**La recarga.** Cuando «Mods», un botón de la barra, lo pide desde otra sesión, el panel deja `/reload-plugins` escrito en la
+caja de esta, para mandarlo con Enter; si tienes algo a medias, espera al final del turno. Cada ficha dice si su mod la
+entiende (`recarga`, con un 2), y a las que no, no se les pide: les llegaría a Claude como un mensaje.
 
 **La pestaña** es la misma en todas las sesiones: la que eliges en una se apunta en `d-137/vista.json` y las demás
 se ponen en ella en un segundo.
@@ -171,8 +168,12 @@ defecto.
   minuto, solo la sesión que lleva la cuota, y «Lo hecho» junta el registro y esto, cada cosa una vez.
 - **Los subagentes**: sus turnos también pasan por `turn.start` y `turn.complete` (con su `agentId`), y no tocan el
   estado, los pasos ni el plan de la sesión.
-- **La cuota de todas** (`d-137/cuota.json`): la lleva una sola sesión, la que llegó antes: apunta el % de la
-  semana al empezar y al acabar cada día y lo gastado en cada hora, con la lectura más nueva de todas. Una lectura de
+- **La cuota de cada cuenta** (`d-137/cuota/<cuenta>.json`, por el principio de sus códigos; hasta el 17-dic, todas juntas en
+  `d-137/cuota.json`, con el que sigue la primera): la lleva una sola de sus sesiones, la que llegó antes: apunta el % de la
+  semana al empezar y al acabar cada día y lo gastado en cada hora, con la lectura más nueva de las de esa cuenta. Cuál es la
+  de cada sesión lo dice la app al abrirla (en la terminal, la última que se usó), y `d-137/cuota/cuentas.json` apunta desde
+  cuándo se usa cada una. La pestaña Cuota enseña solo lo de la cuenta de ahora: lo gastado por una sesión en las horas en que
+  se usaba otra no sale, y esas horas no cuentan en las medias. Las 5 horas salen de la lectura más nueva de sus sesiones. Una lectura de
   otra ventana que no es la semana siguiente (otra cuenta, o la misma con otra hora de renovación) no apunta nada:
   vuelve a empezar desde ahí. Guarda todos los días, sin límite, para el histórico (unos 55 KB al año), y los días con
   datos falsos se pueden apartar en `fuera`, una lista de
@@ -205,8 +206,12 @@ defecto.
   no lo pisa: en esta sesión lo copia y te lo dice; en las demás, vuelve a probar al acabar su turno.
 - **Las transcripciones grandes**: la app no deja que un mod lea de una vez un archivo de más de 4 MiB, y las de una
   sesión larga pesan más (la de un día de trabajo, unos 30 MB). Esas se leen por PowerShell, que deja fuera las
-  peticiones a la API y las copias de archivos y, de cada resultado de una herramienta, solo a qué llamada responde y
-  cuándo: 28 MB se quedan en 7, en menos de un segundo, y salen las mismas cifras que leyéndola entera.
+  peticiones a la API y las copias de archivos y, de cada resultado de una herramienta, solo a qué llamada responde,
+  cuándo y si falló: 28 MB se quedan en 7, en menos de un segundo, y salen las mismas cifras que leyéndola entera. Desde la 1.5.1
+  se abren dejando escribir a los demás: hasta entonces, Claude Code no podía guardar nada en la conversación mientras
+  se leía (`EBUSY`), y las sesiones largas perdían mensajes y, al reabrirlas, todo lo anterior al hueco. Y cuando crecen se lee
+  solo lo añadido, desde su última línea; si esa línea ya no es la misma, enteras otra vez. Una de 3,9 GB, que se leía
+  entera cada dos minutos y al acabar cada turno, pasa de 23 s a 0,4 s (menos la primera vez, al abrir la sesión).
 - **Los dos frenos**, los dos, solo el de git o ninguno, según lo elegido al instalar. Sin el de archivos, el archivo se
   apunta igual en la ficha: el panel sigue diciendo quién toca lo mismo.
 - **El freno de choques**: antes de un `Edit` o un `Write`, si otra sesión está tocando ese archivo en su turno, esta
@@ -232,7 +237,7 @@ defecto.
   esperando, bloqueado y pausado), lo más grandes que quepan en su recuadro (84 × 100 px; en el panel de la elegida,
   62 × 72) y centrados; el «?», el «!» o las zetas van aparte, encima, en la esquina del recuadro, sin mover al
   personaje. En la ficha de Marty, el recuadro lleva además el borde y el fondo de su estado, como las casillas; en
-  pequeño (casillas, pestañas y franja, hasta 20 px), su dibujo pequeño. La pestaña Sesión lleva la cabeza del
+  pequeño (casillas y pestañas, hasta 20 px), su dibujo pequeño. La pestaña Sesión lleva la cabeza del
   personaje de la sesión (`cabezaDe`), recortada de su dibujo de ficha, con el cuello de la camiseta, que deja ver su
   color (Marty y Azul solo se distinguen por ella). Doc cambia de cara según cómo van todas: una si hay algún bloqueo,
   otra si alguna espera una decisión, otra si están todas paradas y, si no, dos que se alternan cada medio minuto.
@@ -270,8 +275,7 @@ defecto.
 - **El aspecto** (`hooks/kit.tsx`): el escritorio no deja poner CSS, así que lo que pinta a su manera se dibuja en SVG
   con los colores y las medidas de un CSS de referencia (`T`): los botones (con su icono; el principal, cian, y el de
   Decisión, azul), las pestañas con el dibujo de su ficha, las pastillas, las etiquetas de estado y de tipo, los filtros,
-  las líneas entre filas, los números de «Lo que necesita de ti», las teclas de las opciones, la fila de Decisión y las
-  etiquetas de los menús de la franja. El texto de un SVG no crece: su ancho se calcula letra a letra (`anchoTexto`).
+  las líneas entre filas, los números de «Lo que necesita de ti», las teclas de las opciones, la fila de Decisión. El texto de un SVG no crece: su ancho se calcula letra a letra (`anchoTexto`).
   Se pulsan con la zona propia (`toque`) y, debajo, un botón en blanco con la clave de siempre (`svgPulsable`); en la
   terminal, que no pinta SVG, salen botones normales.
 
@@ -284,7 +288,7 @@ defecto.
 - la zona propia (`toque`) va solo en las casillas enteras: con una encima de cada botón dibujado eran decenas y los
   clics se perdían; cuenta un clic que baja y sube dentro, aunque el panel se redibuje entre medias;
 - los trazos discontinuos de un SVG no se pintan: las rayas a trazos van con rayitas rellenas;
-- para pulsar un dibujo (el personaje de una casilla, un Trabajador, un icono de la franja) va encima un botón de
+- para pulsar un dibujo (el personaje de una casilla, un Trabajador) va encima un botón de
   caracteres en blanco (U+2800), en una capa que sobresale una columna por lado (`pulsable`, en `comun.tsx`): el botón
   lleva su relleno aunque no se vea, y si no cabe el escritorio lo corta con «…», que sí se ve;
 - una casilla entera se pulsa con una zona propia del escritorio (`hooks/toque.tsx`, un `Client`) que no pinta nada y
@@ -293,16 +297,18 @@ defecto.
 - una caja con borde gana el alto de una fila arriba y otra abajo; el fondo de un `Text` no siempre se pinta, y va en
   su caja;
 - un `Svg` sin ancho toma el de su dibujo hasta el de su hueco; uno más ancho, con `preserveAspectRatio="none"`, se
-  encoge justo hasta su hueco (`dibujoLleno`): así llegan las barras y los cuadritos hasta la cifra, sea cual sea el
-  ancho del panel.
+  encoge justo hasta su hueco (`dibujoLleno`): así llegan las barras hasta la cifra, sea cual sea el
+  ancho del panel; y uno con `width="100%"`, sin viewBox y con lo de lado en
+  tanto por ciento, llena su hueco sin deformarse (`aLoAncho` y `dibujoAncho`): las barras de las fichas y la semana.
 
-**El panel**: `hooks/panel.tsx` (las pestañas y la franja), una pestaña por archivo (`marty.tsx`, `doc.tsx`,
+**El panel**: `hooks/panel.tsx` (las pestañas), una pestaña por archivo (`marty.tsx`, `doc.tsx`,
 `pajaro.tsx`, `genio.tsx` y `portales.tsx`), lo común en `comun.tsx` y las gráficas en `graficas.ts`;
 `hooks/register.tsx` engancha los eventos y guarda lo de la vista (la pestaña, lo desplegado, lo pulsado).
 
 ## Para cambiarlo
 
-- **Los atajos de la franja**, en `hooks/atajos.ts`. Después, «Mods» o `/reload-plugins` en cada sesión.
+- **Las skills de Cierre y Pendientes**, los dos botones de la ficha de Todas: si tienes las tuyas, su nombre y su ruta, en
+  `hooks/atajos.ts`. Después, `/reload-plugins` en cada sesión.
 - **La prueba**, `Herramientas/d-137.test.tsx`: se copia en la raíz de una copia de la carpeta `d-137` y se pasa con
   `claude plugin test <esa copia>`. Imprime el árbol de cada pestaña entre marcas («ARBOL:<nombre>»).
 - **La vista previa**, `Herramientas/vista.cjs`: pinta esos árboles como HTML con el aspecto oscuro de la app y saca una

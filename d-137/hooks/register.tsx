@@ -1,8 +1,8 @@
 // D-137: el panel de las sesiones de Claude de este PC (desde el 22-oct-2026; rediseñado en las iteraciones 1 a 10
 // de Diseno-Panel, el 23 al 26-oct). Cada sesión deja su ficha en la carpeta compartida (fichas.ts) y su registro del
 // día; el panel (panel.tsx) enseña cinco pestañas: Sesión (esta sesión), Todas (todas), Decisión (lo que te toca, con la
-// respuesta que se manda a su sesión), Activo (lo que sigue en marcha) y Cuota (la cuota y el día); encima del
-// mensaje, la franja de skills y commit. Dos frenos: antes de escribir un archivo que otra sesión está tocando en su
+// respuesta que se manda a su sesión), Activo (lo que sigue en marcha) y Cuota (la cuota y el día). La barra de encima
+// del mensaje es otro mod de este repo, `barra`. Dos frenos: antes de escribir un archivo que otra sesión está tocando en su
 // turno, esta espera y aquella se entera; y antes de un restore, checkout o stash que se llevaría cambios sin commit de
 // otra sesión, avisa (los dos, o solo el de git, o ninguno, según lo elegido al instalar: ajustes.ts). Claude le pasa
 // su paso y sus decisiones con la herramienta «progreso», y una instrucción del mod se lo recuerda en cada sesión
@@ -10,17 +10,17 @@ import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type {
-  Asignado, Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, HechosSesion, Historico, Mandada, Paso, Pestana, Registro, Reparto,
+  Asignado, Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, HechosSesion, Historico, Mandada, OtraCuenta, Paso, Pestana, Registro, Reparto,
   Tarea, TotalesHistorico,
 } from '../types'
 import { AJUSTES, leeAjustes } from './ajustes'
-import { ANALIZAR, ANALIZAR_PRO, PANEL } from './atajos'
-import { apunta, llevaLaCuota, mejorLectura, puntosPorDolar, ventanaSemana } from './calculos'
+import { apunta, deEstaCuenta, llevaLaCuota, mejorLectura, puntosPorDolar, siguienteBarra, ventanaSemana } from './calculos'
 import type { Acciones, Datos } from './comun'
 import { decisionesDe, DESPLEGADOS, letra, sinToque, TOQUES, vistaPasos } from './comun'
 import {
-  carpeta, casa, datosSesion, diaDe, enlaceDe, guarda, guardaGlobal, guardaHechos, guardaHistorico, guardaRegistro, idsEscritorio,
-  leeGlobal, leeHechos, leeHistoricos, leeRegistros, leeTodas, migra, nombreDe, nombreTag, norm, repoDe, rotuloDe, TAGS,
+  apuntaCuenta, carpeta, casa, datosSesion, diaDe, enlaceDe, guarda, guardaGlobal, guardaHechos, guardaHistorico,
+  guardaRegistro, idsEscritorio, leeGlobal, leeHechos, leeHistoricos, leeOtraCuenta, leeRegistros, leeTodas, migra, nombreDe, nombreTag,
+  norm, repoDe, rotuloDe, TAGS,
 } from './fichas'
 import { delPeriodo, desplaza, guardaEntregado, juntaEntregas, leeEntregado } from './entregado'
 import { estaSemana, esteMes, historicoDe, juntaHechos, mesesDe, totalesDe } from './historico'
@@ -29,7 +29,8 @@ import { pendientesDe, respuestaDe } from './pajaro'
 import {
   guardaAsignado, idsEnDiscoGuardados, leeAsignado, leeAsignados, menosUsado, migraReparto, repartoDe, sesionesDeLaApp,
 } from './reparto'
-import { COMMIT, franja, MAS, panel } from './panel'
+import { panel } from './panel'
+import { siguienteVista } from './semana'
 import { analiza, anterioresDe, entregaDe, resumenDe, RUN, tocados } from './sesion'
 import type { Analisis } from './sesion'
 import { sesionesEnDisco, tokensDe, transcripcionesDe } from './tokens'
@@ -72,7 +73,6 @@ const marcha = atom({ plugin: 'd-137', key: 'marcha' } as const, [] as Tarea[])
 const entregas = atom({ plugin: 'd-137', key: 'entregas' } as const, [] as Entrega[])
 // La clave de cada sesión por cada id con que se ha abierto (personajes), para juntar sus filas en «Por sesión»
 const claves = atom({ plugin: 'd-137', key: 'claves' } as const, {} as Record<string, string>)
-const gasto = atom({ plugin: 'd-137', key: 'gasto' } as const, null as number | null)
 const registros = atom({ plugin: 'd-137', key: 'registros' } as const, [] as Registro[])
 const global = atom({ plugin: 'd-137', key: 'global' } as const, { dias: {}, horas: {} } as CuotaGlobal)
 // Lo de todas las sesiones que ha habido, ya sumado, para la ficha de Doc
@@ -112,13 +112,16 @@ const entregadoDesde = atom({ plugin: 'd-137', key: 'entregadoDesde' } as const,
 const semanaMedia = atom({ plugin: 'd-137', key: 'semanaMedia' } as const, 'mes')
 // Si se ven las cifras de esa media, con el ojo a la derecha de sus botones; por defecto, no (1-dic)
 const semanaCifras = atom({ plugin: 'd-137', key: 'semanaCifras' } as const, false)
+// Cuál de sus cuatro vistas (semana.tsx; 17-dic)
+const semanaVista = atom({ plugin: 'd-137', key: 'semanaVista' } as const, 'vertical')
+// La barra de arriba de Cuota, con el botón de su título, y la otra cuenta, si la hay (17-dic)
+const barraPortales = atom({ plugin: 'd-137', key: 'barraPortales' } as const, '')
+const otraCuenta = atom({ plugin: 'd-137', key: 'otraCuenta' } as const, null as OtraCuenta | null)
 // La casilla pulsada de «Cuándo lo usas» (28-nov)
 const horaSel = atom({ plugin: 'd-137', key: 'horaSel' } as const, null as { fila: string; hora: number } | null)
 // las filas de «Cuándo lo usas», en su orden: plegado y desplegado (portales.tsx; calculos.ts, horasDe), para las flechas
 const ORDEN_CU = [['entre', 'finde', 'hoy'], ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']]
 const confirma = atom({ plugin: 'd-137', key: 'confirma' } as const, '')
-// El menú abierto de la franja: Más, Commit o ninguno
-const franjaMenu = atom({ plugin: 'd-137', key: 'franjaMenu' } as const, null as string | null)
 
 const DESCRIPCION =
   'Pone al día el panel «D-137» que la persona ve junto al chat: el paso de ahora, en una línea y en palabras sencillas ' +
@@ -255,12 +258,16 @@ async function apuntaPestana($: any, p: Pestana) {
     // sin carpeta compartida: se queda en esta sesión
   }
 }
+// El selector de personaje (selector.tsx) se cierra al irse de la pestaña
+const cierraAlIrse = ($: any) => update($, abiertos, a => (a.selector ? { ...a, selector: false } : a))
 async function sigueVista($: any) {
   try {
     const v = JSON.parse(await $.fs.read(`${await carpeta($)}/vista.json`)) as { pestana?: Pestana; t?: number }
     if (!v.pestana || !v.t || v.t <= vistaVista) return
     vistaVista = v.t
-    if ((await read($, pestana)) !== v.pestana) await update($, pestana, () => v.pestana as Pestana)
+    if ((await read($, pestana)) === v.pestana) return
+    await update($, pestana, () => v.pestana as Pestana)
+    await cierraAlIrse($)
   } catch {
     // aún no hay ninguna elegida
   }
@@ -410,9 +417,10 @@ async function uso($: any): Promise<{ cuota: Cuota; usd: number | null; semana: 
 // apuntado, por lo que vale cada dólar esos días; sin con qué calcularlo, null
 async function gastoHoy($: any, usd: number | null): Promise<number | null> {
   const ahora = await $.clock.now()
-  const k = puntosPorDolar(await read($, global), await read($, registros), ahora)
+  const g = await read($, global)
+  const k = puntosPorDolar(g, deEstaCuenta(await read($, registros), g), ahora)
   if (k === null) return null
-  const deHoy = miRegistro?.dias[diaDe(ahora)]?.usd ?? 0
+  const deHoy = deEstaCuenta(miRegistro ? [miRegistro] : [], g)[0]?.dias[diaDe(ahora)]?.usd ?? 0
   const visto = miRegistro?.visto
   const falta = usd !== null && typeof visto === 'number' ? Math.max(0, usd - visto) : 0
   return (deHoy + falta) * k
@@ -428,7 +436,6 @@ async function alDiaCuota($: any) {
   }
   await apuntaGasto($, u.usd)
   const hoy = await gastoHoy($, u.usd)
-  await update($, gasto, () => hoy)
   await cambiaFicha($, f => ({
     ...f,
     usd: u.usd ?? f.usd,
@@ -440,11 +447,11 @@ async function alDiaCuota($: any) {
     } : f.lectura,
   }))
 }
-// Una sola sesión lleva la cuota de todas: con la lectura más nueva de cada una, apunta el día y las horas
+// Una sola sesión lleva la cuota de las de su cuenta: con la lectura más nueva de cada una, apunta el día y las horas
 async function llevaCuota($: any) {
   const yo = await read($, ficha)
   if (!yo) return
-  const todas = [yo, ...(await read($, otras))]
+  const todas = [yo, ...(await read($, otras))].filter(f => (f.cuenta ?? '') === (yo.cuenta ?? ''))
   const g = await leeGlobal($)
   if (!g) return
   await update($, global, () => g)
@@ -455,6 +462,12 @@ async function llevaCuota($: any) {
   if (nuevo === g) return
   await guardaGlobal($, nuevo)
   await update($, global, () => nuevo)
+}
+// La otra cuenta de Claude de este PC, para la barra de arriba de Cuota
+async function alDiaOtraCuenta($: any) {
+  const o = await leeOtraCuenta($)
+  const nueva = o ? { nombre: '', pct: o.pct, resetsAt: o.resetsAt } : null
+  await update($, otraCuenta, (x: OtraCuenta | null) => (JSON.stringify(x) === JSON.stringify(nueva) ? x : nueva))
 }
 // El registro de la sesión: lo que costó y lo que hizo cada día. Se cambia con `fn` sobre el de ahora (o uno nuevo), con
 // su nombre al día, y se guarda. De uno en uno, en cola: el gasto, lo hecho y los tokens llegan a la vez, y uno pisaría
@@ -511,26 +524,74 @@ async function apuntaHecho($: any, texto: string) {
 // Una transcripción entera. Hasta 4 MiB, con $.fs.read; si pesa más, la app no deja leerla de una vez (28-oct:
 // el bloque de Marty salía a cero), y se lee por PowerShell, sin lo que no hace falta: fuera las peticiones a la API y
 // las copias de los archivos, y de cada resultado de una herramienta (casi la mitad del archivo), solo a qué llamada
-// responde y cuándo. Lo leído así se guarda mientras el archivo no cambie (el de una sesión de antes ya no cambia), salvo
-// lo que solo se lee una vez para el histórico (`recuerda`)
+// responde, cuándo y si falló. Se abre dejando escribir a los demás: StreamReader, por su ruta, no los deja, y lo que
+// Claude Code guardaba mientras tanto se perdía (EBUSY): las sesiones largas se quedaban sin mensajes y, al reabrirlas,
+// sin todo lo anterior al hueco (16-dic).
+// Lo leído se guarda mientras el archivo no cambie (el de una sesión de antes ya no cambia), salvo lo que solo se lee una
+// vez para el histórico (`recuerda`); y cuando crece, se lee solo lo añadido (16-dic: una de 3,9 GB se leía entera,
+// 27 s, cada dos minutos). Para eso el guion acaba diciendo, tras «#», en qué byte empieza la última línea que da
+// (`desde`), y la vez siguiente arranca en ella: si ya no es la misma, es que el archivo no solo ha crecido (Claude Code
+// quita a veces su última línea), y se lee entero. La última línea puede estar a medias: se deja para la vez siguiente
 const ADELGAZA = `$ErrorActionPreference = 'Stop'
-[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-$r = [IO.StreamReader]::new($ruta, [Text.UTF8Encoding]::new($false))
+$u8 = [Text.UTF8Encoding]::new($false)
+[Console]::OutputEncoding = $u8
+$f = [IO.FileStream]::new($ruta, 'Open', 'Read', 'ReadWrite, Delete')
+[void]$f.Seek($desde, 'Begin')
+$r = [IO.StreamReader]::new($f, $u8)
 $o = [Console]::Out
+$o.NewLine = [string][char]10
+$va = $desde
 while ($null -ne ($l = $r.ReadLine())) {
+  $empieza = $va
+  $va += $u8.GetByteCount($l) + 1
+  if ($r.Peek() -lt 0 -and $f.Seek(-1, 'Current') -ge 0 -and $f.ReadByte() -ne 10) { break }
   if ($l.StartsWith('{"type":"api-request') -or $l.StartsWith('{"type":"file-history')) { continue }
   if ($l.Contains('"tool_result"') -and $l.Contains('"type":"user"')) {
     $u = [regex]::Match($l, '"uuid":"([^"]+)"').Groups[1].Value
     $t = [regex]::Match($l, '"timestamp":"([^"]+)"').Groups[1].Value
     $s = if ($l.Contains('"isSidechain":true')) { 'true' } else { 'false' }
-    $ids = @([regex]::Matches($l, '"tool_use_id":"([^"]+)"') | ForEach-Object { '{"type":"tool_result","tool_use_id":"' + $_.Groups[1].Value + '"}' })
+    $e = if ($l.Contains('"is_error":true')) { ',"is_error":true' } else { '' }
+    $ids = @([regex]::Matches($l, '"tool_use_id":"([^"]+)"') | ForEach-Object { '{"type":"tool_result","tool_use_id":"' + $_.Groups[1].Value + '"' + $e + '}' })
     $l = '{"type":"user","uuid":"' + $u + '","timestamp":"' + $t + '","isSidechain":' + $s + ',"message":{"content":[' + ($ids -join ',') + ']}}'
   }
   $o.WriteLine($l)
+  $desde = $empieza
 }
+$o.WriteLine("#$desde")
 $o.Flush()`
-const grandes = new Map<string, { clave: string; texto: string }>()
-async function leeTranscripcion($: any, f: Transcripcion, recuerda: boolean): Promise<string> {
+type Adelgazada = { texto: string; desde: number }
+async function adelgaza($: any, ruta: string, desde: number): Promise<Adelgazada | null> {
+  const guion = `$ruta = '${ruta.replace(/\//g, '\\').replace(/'/g, "''")}'\n[long]$desde = ${desde}\n${ADELGAZA}`
+  let sale = ''
+  try {
+    const p = $.process.spawn({ argv: ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', powershellCodificado(guion)] })
+    for await (const trozo of p) if (trozo.stream === 'stdout') sale += trozo.text
+  } catch {
+    return null
+  }
+  // sin su «#», se ha quedado a medias
+  const fin = sale.lastIndexOf('#')
+  return /^#\d+\s*$/.test(sale.slice(fin)) ? { texto: sale.slice(0, fin), desde: Number(sale.slice(fin + 1)) } : null
+}
+const grandes = new Map<string, Adelgazada & { clave: string }>()
+async function leeGrande($: any, f: Transcripcion, recuerda: boolean): Promise<string> {
+  const clave = `${f.size}:${f.mtimeMs}`
+  const antes = grandes.get(f.ruta)
+  if (antes?.clave === clave) return antes.texto
+  let leida: Adelgazada | null = null
+  if (antes) {
+    const ultima = antes.texto.slice(antes.texto.lastIndexOf('\n', antes.texto.length - 2) + 1)
+    const mas = await adelgaza($, f.ruta, antes.desde)
+    if (mas?.texto.startsWith(ultima)) leida = { texto: antes.texto + mas.texto.slice(ultima.length), desde: mas.desde }
+  }
+  leida ??= await adelgaza($, f.ruta, 0)
+  if (!leida) return antes?.texto ?? ''
+  if (recuerda) grandes.set(f.ruta, { clave, ...leida })
+  return leida.texto
+}
+// Cada una, de una en una: al abrir la sesión se piden dos lecturas a la vez, y la segunda aprovecha la primera
+const turnos = new Map<string, Promise<void>>()
+export async function leeTranscripcion($: any, f: Transcripcion, recuerda: boolean): Promise<string> {
   if (f.size < 4194304) {
     try {
       return String(await $.fs.read(f.ruta))
@@ -539,18 +600,8 @@ async function leeTranscripcion($: any, f: Transcripcion, recuerda: boolean): Pr
       return ''
     }
   }
-  const clave = `${f.size}:${f.mtimeMs}`
-  const guardada = grandes.get(f.ruta)
-  if (guardada?.clave === clave) return guardada.texto
-  const guion = `$ruta = '${f.ruta.replace(/\//g, '\\').replace(/'/g, "''")}'\n${ADELGAZA}`
-  let texto = ''
-  try {
-    const p = $.process.spawn({ argv: ['powershell.exe', '-NoProfile', '-NonInteractive', '-EncodedCommand', powershellCodificado(guion)] })
-    for await (const trozo of p) if (trozo.stream === 'stdout') texto += trozo.text
-  } catch {
-    return ''
-  }
-  if (recuerda) grandes.set(f.ruta, { clave, texto })
+  const texto = (turnos.get(f.ruta) ?? Promise.resolve()).then(() => leeGrande($, f, recuerda))
+  turnos.set(f.ruta, texto.then(() => undefined, () => undefined))
   return texto
 }
 // Lo que dicen las transcripciones de una sesión: las suyas y las de las sesiones de las que sigue, la que dice su resumen
@@ -563,15 +614,17 @@ async function leeSesion($: any, id: string, pista: string | null, recuerda: boo
   const suyos = await Promise.all(t.archivos.map(lee))
   const antes: { texto: string; principal: boolean }[] = []
   const vistas = new Set([id.toLowerCase()])
-  let huella = t.archivos.map(f => `${f.ruta}:${f.size}:${f.mtimeMs}`).join('|')
+  // (con lo que se ha leído de cada una: si una lectura falla y luego se puede, se vuelve a mirar)
+  const huellaDe = (fs: Transcripcion[], textos: string[]) => fs.map((f, i) => `${f.ruta}:${f.size}:${f.mtimeMs}:${textos[i]?.length}`).join('|')
+  let huella = huellaDe(t.archivos, suyos)
   let pendientes = anterioresDe(suyos[0] ?? '', id)
   while (pendientes.length && vistas.size < 6) {
     const otro = pendientes.shift() as string
     if (vistas.has(otro)) continue
     vistas.add(otro)
     const o = await transcripcionesDe($, c, otro, t.proyecto)
-    huella += `|${o.archivos.map(f => `${f.ruta}:${f.size}:${f.mtimeMs}`).join('|')}`
     const textos = await Promise.all(o.archivos.map(lee))
+    huella += `|${huellaDe(o.archivos, textos)}`
     textos.forEach((texto, i) => antes.push({ texto, principal: i === 0 }))
     pendientes = [...pendientes, ...anterioresDe(textos[0] ?? '', otro)]
   }
@@ -582,9 +635,10 @@ async function leeSesion($: any, id: string, pista: string | null, recuerda: boo
 }
 // Lo de sus transcripciones: sus tokens (tokens.ts), cada día y cada hora, y el total; lo de toda la sesión para el
 // bloque de Marty (sesion.ts), también de las sesiones de las que sigue: sus ratos de trabajo, lo que gastó cada uno y
-// los archivos que ha tocado. Solo si han cambiado, y como mucho cada dos minutos (o al acabar un turno): leerlas cuesta
-// unos 0,1 s por cada 25 MB. Las órdenes ya miradas no se vuelven a mirar. Y su histórico, que se queda aunque la sesión se
-// borre: ese, siempre, que el coste sube un poco después que la transcripción y hay que apuntar hasta cuándo se la vio
+// los archivos que ha tocado. Solo si han cambiado, y como mucho cada dos minutos (o al acabar un turno): leerlas la
+// primera vez cuesta unos 0,15 s por cada 25 MB, y después, medio segundo. Las órdenes ya miradas no se vuelven a mirar.
+// Y su histórico, que se queda aunque la sesión se borre: ese, siempre, que el coste sube un poco después que la
+// transcripción y hay que apuntar hasta cuándo se la vio
 let proyecto: string | null = null
 let huellaTokens = ''
 let tokensCuando = 0
@@ -819,61 +873,21 @@ async function abre($: any, url: string) {
     avisa($, `No se pudo abrir ${url}`)
   }
 }
-// Lo que abre un botón de la franja, con su ruta de atajos.ts («~», la carpeta del usuario); si no está, el aviso dice
-// dónde se cambia
-async function atajo($: any, ruta: string, abrir: (r: string) => Promise<void>) {
-  const usuario = (await casa($)).replace(/\/\.claude$/, '')
-  const r = ruta.replace(/^~(?=[\\/]|$)/, usuario).replace(/\//g, '\\')
-  try {
-    await $.fs.stat(r)
-  } catch {
-    avisa($, `No encuentro ${r}: cambia su ruta en hooks/atajos.ts`)
-    return
-  }
-  avisa($, `Abriendo ${nombreDe(r)}…`)
-  await abrir(r)
-}
-// «Mods» (28-oct): deja «/reload-plugins» escrito en la caja de cada sesión abierta, para que lo mandes tú: la
-// app no deja que un mod lo lance («isn't available over a remote connection»). Aquí, ya; en las demás, con la marca de
-// recarga, que su mod entiende si ya es de esta versión (su ficha lo dice). Al momento y sin avisos, también si la
-// sesión trabaja (30-oct): una orden mandada a mitad de turno espera a que acabe
+// «Mods», un botón de la barra de encima del mensaje (el mod `barra`, de este repo), manda una marca a cada sesión abierta para
+// que deje «/reload-plugins» escrito en su caja y lo mandes tú: la app no deja que un mod lo lance («isn't available over a
+// remote connection»). Al momento y sin avisos, también si la sesión trabaja: una orden mandada a mitad de turno espera a que
+// acabe. Si tienes algo escrito, no lo pisa: vuelve a probar al acabar su turno
 const RECARGAR = '/reload-plugins'
 let recargaPendiente = false
-async function recargaTodas($: any, surface?: string) {
-  const vivas = await read($, otras)
-  for (const f of vivas.filter(f => f.recarga)) {
-    try {
-      await $.session.send({ to: { sessionId: f.id }, text: RECARGA })
-    } catch {
-      // esa, a mano
-    }
-  }
-  await pideRecarga($, surface, true)
-}
-// La recarga, en la caja de la sesión. Si tienes algo escrito, no lo pisa: aquí te la copia y te lo dice; en las demás,
-// vuelve a probar al acabar su turno, sin tocarte el portapapeles
-async function pideRecarga($: any, surface?: string, aqui = false) {
+async function pideRecarga($: any) {
   recargaPendiente = false
-  let caja = { text: '', cursor: 0 }
   try {
-    caja = await $.prompt.read()
+    const caja = await $.prompt.read()
+    if ((!caja.text.trim() || caja.text.trim() === RECARGAR) && (await $.prompt.fill({ text: RECARGAR, mode: 'replace' }))?.isFilled !== false) return
   } catch {
-    // sin caja: se copia
+    // sin caja: más tarde
   }
-  if (!caja.text.trim() || caja.text.trim() === RECARGAR) {
-    try {
-      const r = await $.prompt.fill({ text: RECARGAR, mode: 'replace' })
-      if (r?.isFilled !== false) return
-    } catch {
-      // sin caja: se copia
-    }
-  }
-  if (!aqui) {
-    recargaPendiente = true
-    return
-  }
-  await copia($, RECARGAR, surface)
-  avisa($, `Tienes algo escrito en la caja: ${RECARGAR}, copiado para cuando acabes.`)
+  recargaPendiente = true
 }
 // Lo que dice un mensaje de otra sesión, sin el marco con el que llega («Another Claude session sent a message:
 // <cross-session-message …>…</cross-session-message>»): sin quitarlo, la marca de recarga no se reconocía (28-oct)
@@ -1120,8 +1134,7 @@ async function sigueSalida($: any, t: Tarea) {
 // abre en VS Code o, sin él, en el Bloc de notas. Por PowerShell y codificado: explorer.exe /select quiere las comillas
 // alrededor de la ruta, no del argumento entero, y una ruta con espacios las rompería
 const DOCUMENTO = /\.(html?|pdf|md|txt|csv|docx?|xlsx?|pptx?|jpe?g|png|gif|webp|avif|svg|bmp|tiff?|heic|mp4|mov|mkv|webm|avi|mp3|wav|flac|m4a|ogg|aiff?)$/i
-// Lo que Claude te dio en el chat (comoRun) se abre como con su «Run»: explorer.exe con la ruta (un .cmd, se ejecuta);
-// lo de la cabeza de Doc de la franja, igual
+// Lo que Claude te dio en el chat (comoRun) se abre como con su «Run»: explorer.exe con la ruta (un .cmd, se ejecuta)
 async function abreArchivo($: any, ruta: string, carpeta: boolean, comoRun = false) {
   const r = `'${ruta.replace(/\//g, '\\').replace(/'/g, "''")}'`
   const abrir = carpeta
@@ -1151,8 +1164,7 @@ function acciones($: any): Acciones {
       case 'pestana':
         void update($, pestana, () => v as Pestana)
         void update($, aviso, () => '')
-        // el selector de personaje (selector.tsx) se cierra al irse de la pestaña
-        void update($, abiertos, a => (a.selector ? { ...a, selector: false } : a))
+        void cierraAlIrse($)
         void apuntaPestana($, v as Pestana)
         break
       case 'abiertos': void update($, abiertos, () => v as Record<string, boolean>); break
@@ -1179,6 +1191,9 @@ function acciones($: any): Acciones {
       case 'entregadoDesde': void update($, entregadoDesde, () => Math.max(0, Number(v) || 0)); break
       case 'semanaMedia': void update($, semanaMedia, () => String(v)); break
       case 'semanaCifras': void update($, semanaCifras, () => v === true); break
+      // la siguiente a la que hay ahora, no a la que había al dibujar: dos clics seguidos son dos pasos
+      case 'semanaVista': void update($, semanaVista, siguienteVista); break
+      case 'barraPortales': void read($, otraCuenta).then((o: OtraCuenta | null) => update($, barraPortales, (x: string) => siguienteBarra(x, !!o))); break
       case 'horaSel': void update($, horaSel, () => v as { fila: string; hora: number } | null); break
       case 'confirma': void update($, confirma, () => String(v)); break
       default: break
@@ -1395,9 +1410,9 @@ function acciones($: any): Acciones {
 }
 
 async function datos($: any, cols: number, surface = 'desktop'): Promise<Datos> {
-  const [est, lista, loHecho, t0, t1, msg, yo, resto, cu, tareas, dado, g, regs, glo, pl, his, rep, hisS, hisT] = await Promise.all([
+  const [est, lista, loHecho, t0, t1, msg, yo, resto, cu, tareas, dado, regs, glo, pl, his, rep, hisS, hisT] = await Promise.all([
     read($, estado), read($, pasos), read($, hecho), read($, inicio), read($, fin), read($, aviso),
-    read($, ficha), read($, otras), read($, cuota), read($, marcha), read($, entregas), read($, gasto), read($, registros),
+    read($, ficha), read($, otras), read($, cuota), read($, marcha), read($, entregas), read($, registros),
     read($, global), read($, plan), read($, historico), read($, reparto), read($, historicoSemana), read($, historicoTodo),
   ])
   const [pe, ab, rs, el, fi, ts, tp, ec, md, vi, mv, mt, cm, dm, un, cf, pr] = await Promise.all([
@@ -1405,16 +1420,17 @@ async function datos($: any, cols: number, surface = 'desktop'): Promise<Datos> 
     read($, tocaPaso), read($, elecciones), read($, mandadas), read($, vistos), read($, marchaVista), read($, marchaTipo),
     read($, cuandoModo), read($, diaModo), read($, unidad), read($, confirma), read($, periodo),
   ])
-  const [cla, dp, hs, ep, ed, sm, sc, hg] = await Promise.all([read($, claves), read($, diaPeriodo), read($, horaSel),
-    read($, entregadoPeriodo), read($, entregadoDesde), read($, semanaMedia), read($, semanaCifras), read($, hechosGuardados)])
+  const [cla, dp, hs, ep, ed, sm, sc, hg, sv, bp, oc] = await Promise.all([read($, claves), read($, diaPeriodo), read($, horaSel),
+    read($, entregadoPeriodo), read($, entregadoDesde), read($, semanaMedia), read($, semanaCifras), read($, hechosGuardados), read($, semanaVista),
+    read($, barraPortales), read($, otraCuenta)])
   const ui: Datos['ui'] = {
     pestana: pe, abiertos: ab, repoSel: rs, elegida: el, filtro: fi, tocaSel: ts, tocaPaso: tp, elecciones: ec,
     mandadas: md, vistos: vi, marchaVista: mv, marchaTipo: mt, cuandoModo: cm, diaModo: dm, unidad: un, confirma: cf,
-    periodo: pr, diaPeriodo: dp, entregadoPeriodo: ep, entregadoDesde: ed, semanaMedia: sm, semanaCifras: sc, horaSel: hs, textos: TEXTOS,
+    periodo: pr, diaPeriodo: dp, entregadoPeriodo: ep, entregadoDesde: ed, semanaMedia: sm, semanaCifras: sc, semanaVista: sv, barraPortales: bp, horaSel: hs, textos: TEXTOS,
   }
   return {
     ahora: await $.clock.now(), cols, surface, yo, otras: resto, est, pasos: lista, t0, t1, hecho: loHecho, entregas: dado,
-    gasto: g, marcha: tareas, cuota: cu, global: glo, registros: regs, historico: his, historicoSemana: hisS,
+    marcha: tareas, cuota: cu, global: glo, otraCuenta: oc, registros: regs, historico: his, historicoSemana: hisS,
     historicoTodo: hisT, reparto: rep, plan: pl, aviso: msg, ui,
     claves: cla, hechos: hg,
   }
@@ -1453,7 +1469,7 @@ async function arranca($: any, hereda?: { ficha: Ficha; clave: string | null }) 
       }
     }
   }
-  const lista: Ficha = { ...r, latido: ahora, cerrada: false, v: 2, recarga: true, parar: true }
+  const lista: Ficha = { ...r, latido: ahora, cerrada: false, v: 2, recarga: 2, parar: true, cuenta: await apuntaCuenta($) }
   await update($, ficha, () => lista)
   await guarda($, lista)
   if (hereda?.clave) {
@@ -1482,6 +1498,7 @@ async function arranca($: any, hereda?: { ficha: Ficha; clave: string | null }) 
   })
   void alDiaClaves($)
   void llevaCuota($)
+  void alDiaOtraCuenta($)
   void alDiaSesion($, true)
   void alDiaHistorico($)
   void cargaEntregado($)
@@ -1575,6 +1592,7 @@ export const register: Register = (on, opciones) => {
           await alDiaClaves($)
           await cargaEntregado($)
           await llevaCuota($)
+          await alDiaOtraCuenta($)
           await alDiaSesion($)
           await alDiaHistorico($)
           void importaHistorico($)
@@ -1698,7 +1716,6 @@ export const register: Register = (on, opciones) => {
     await apuntaGasto($, u.usd)
     await apuntaHecho($, loHecho)
     const hoy = await gastoHoy($, u.usd)
-    await update($, gasto, () => hoy)
     await cambiaFicha($, x => ({ ...x, gasto: hoy }))
     // Lo que te da en el chat para abrir con «Run» (`explorer.exe "<ruta>"`), a lo entregado: solo archivos, el primero
     // del mensaje arriba (26-oct: «si se me pasa en el chat, lo tengo ahí a la vista»)
@@ -1740,7 +1757,7 @@ export const register: Register = (on, opciones) => {
     const o = e.origin as { kind: string; plugin?: string }
     const cuerpo = cuerpoDe(e.text)
     // «Mods» de otra sesión: deja la recarga escrita en la caja, ya, sin pasarle nada a Claude
-    if (e.agentId === undefined && o.kind === 'peer' && o.plugin === 'd-137' && cuerpo.startsWith(RECARGA)) {
+    if (e.agentId === undefined && o.kind === 'peer' && (o.plugin === 'barra' || o.plugin === 'd-137') && cuerpo.startsWith(RECARGA)) {
       $.clock.after(300, () => {
         void pideRecarga($)
       })
@@ -1982,43 +1999,11 @@ export const register: Register = (on, opciones) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const el = $.ui.resolve(e)
+    // (la terminal no pinta dibujos: su Svg deja un hueco, y sin él cada pieza sabe dibujarse con letras)
+    const el = e.surface === 'terminal' ? { ...$.ui.resolve(e), Svg: undefined } : $.ui.resolve(e)
     TOQUES.clear()
     const d = await datos($, Math.max(36, e.props.bodyColumns ?? 56), e.surface)
 
     return panel(el, d, acciones($), cambiados)
-  })
-
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey) return next(e)
-
-    const cierra = () => void update($, franjaMenu, () => null)
-    return franja($.ui.resolve(e), await read($, franjaMenu), {
-      panelGeneral: () => {
-        void atajo($, PANEL, r => abreArchivo($, r, false, true))
-        cierra()
-      },
-      escribe: texto => {
-        void escribe($, texto)
-        cierra()
-      },
-      menu: cual => {
-        void update($, franjaMenu, m => (m === cual ? null : cual))
-      },
-      mas: (valor, surface) => {
-        const m = MAS.find(x => x.value === valor)
-        if (!m) return
-        cierra()
-        if (valor === 'analizar' || valor === 'analizar-pro') void atajo($, valor === 'analizar' ? ANALIZAR : ANALIZAR_PRO, r => abre($, r))
-        else if (valor === 'recargar') void recargaTodas($, surface)
-        else if (m.texto) void escribe($, m.texto, surface)
-      },
-      commit: (valor, surface) => {
-        const c = COMMIT.find(x => x.value === valor)
-        if (!c) return
-        cierra()
-        void escribe($, c.texto, surface)
-      },
-    })
   })
 }

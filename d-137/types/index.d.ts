@@ -70,10 +70,13 @@ export type Ficha = {
   lectura?: Lectura
   // el % del contexto que lleva la sesión (el que enseña la app en «Context»)
   contexto?: number
-  // su mod entiende la recarga que manda «Mods» desde otra sesión (desde el 28-oct)
-  recarga?: boolean
+  // su mod entiende la recarga que manda «Mods» desde otra sesión (desde el 28-oct); 2, también la de la barra, que es otro mod: a una que no
+  // la entienda le llegaría a Claude como un mensaje
+  recarga?: boolean | 2
   // su mod guarda lo suyo en el histórico y entiende que otra sesión le pida parar algo (desde el 1-nov)
   parar?: boolean
+  // la cuenta de Claude con la que corre (fichas.ts, cuentaDe; desde el 17-dic): la cuota de cada una va aparte
+  cuenta?: string
 }
 export type Ventana = { pct: number; renueva?: string; resetsAt?: string }
 export type Cuota = { semana?: Ventana; horas?: Ventana }
@@ -142,16 +145,21 @@ export type Cuenta = {
 }
 // Lo de todas las sesiones que ha habido, para la ficha de Doc: cuántas son y desde cuándo
 export type TotalesHistorico = Cuenta & { n: number; desde: number }
-// La cuota de todas (d-137/cuota.json), que escribe una sola sesión: el % de la semana al empezar y al acabar
-// cada día, y lo gastado en cada hora (sin límite desde el 1-dic, para el histórico; del 28-nov al 1-dic, 400 días); y
+// La cuota de una cuenta (d-137/cuota/<cuenta>.json; hasta el 17-dic, la de todas juntas, en d-137/cuota.json), que
+// escribe una sola sesión: el % de la semana al empezar y al acabar cada día, y lo gastado en cada hora (sin límite desde el 1-dic, para el histórico; del 28-nov al 1-dic, 400 días); y
 // los días apartados, con datos falsos, que no cuentan
-// (`fuera`: el 11 y el 12-nov, cuando se mezclaron lecturas de dos semanas)
+// (`fuera`: el 11 y el 12-nov, cuando se mezclaron lecturas de dos semanas). Y, con más de una cuenta, las horas en que se
+// usaba otra (`otra`: por día, 24 cifras, 1 si era otra): no se guardan, salen de d-137/cuota/cuentas.json al leerla
+export type OtraCuenta = { nombre: string; pct: number; resetsAt?: string }
 export type CuotaGlobal = {
   ultimo?: { pct: number; cuando: number; resetsAt?: string }
   dias: Record<string, { ini: number; fin: number; antes?: number }>
   horas: Record<string, number[]>
   fuera?: string[]
+  otra?: Record<string, string>
 }
+// Desde cuándo se usa cada cuenta (d-137/cuota/cuentas.json; 17-dic): uno por cambio, en orden
+export type Tramo = { desde: number; cuenta: string }
 // El personaje de una sesión (d-137/personajes/<clave>.json; desde el 5-nov): la clave es el código de su enlace en la
 // app (local_…) o, fuera de ella, su id; desde cuándo lo tiene, los ids con que se ha abierto, si se eligió con el
 // selector (cuándo) y el nombre de la sesión
@@ -181,7 +189,6 @@ declare module 'claude-code' {
       // la clave de cada sesión (la de su enlace en la app) por cada id con que se ha abierto, para juntar sus filas en
       // «Por sesión» (28-nov)
       claves: Record<string, string>
-      gasto: number | null
       registros: Registro[]
       global: CuotaGlobal
       historico: TotalesHistorico | null
@@ -221,8 +228,13 @@ declare module 'claude-code' {
       semanaMedia: string
       // si se ven las cifras de esa media, con el ojo de sus botones; por defecto, no (1-dic)
       semanaCifras: boolean
+      // cuál de sus vistas se ve: vertical, horizontal, tramos o linea (17-dic)
+      semanaVista: string
+      // la barra de arriba de Cuota: hoy, pasada u otra; vacía, la otra cuenta si la hay y, si no, hoy (17-dic)
+      barraPortales: string
+      // la otra cuenta de Claude de este PC, si hay más de una (17-dic)
+      otraCuenta: OtraCuenta | null
       confirma: string
-      franjaMenu: string | null
     }
   }
 }

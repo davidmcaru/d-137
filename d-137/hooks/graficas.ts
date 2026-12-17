@@ -1,7 +1,6 @@
-// Las gráficas del panel, en SVG: la barra de los pasos del turno y su cascada (MP10, elegida en la iteración 2), la
-// semana día a día y el mapa de las horas de «Cuota». Van sin ancho fijo cuando ocupan toda la tarjeta: el panel las
+// Las gráficas del panel, en SVG: la barra de los pasos del turno y su cascada (MP10, elegida en la iteración 2), las
+// barras de las fichas y el mapa de las horas de «Cuota» (la semana día a día, en semana.tsx). Van sin ancho fijo cuando ocupan toda la tarjeta: el panel las
 // pinta al ancho que haya (hasta el suyo) y con su proporción
-import type { DiaSemana } from './calculos'
 import { mezcla, T } from './kit'
 
 const PISTA = 'rgba(128,128,128,0.22)'
@@ -10,22 +9,6 @@ const LETRA = 'Inter, Segoe UI, system-ui, sans-serif'
 const n1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',')
 
 export type Tramo = { desde: number; hasta: number; color: string; vivo?: boolean }
-
-// El borde a trazos de un cuadro, con rayitas rellenas (el panel del escritorio no pinta los trazos de un SVG)
-function aTrazos(x: number, y: number, w: number, h: number, color: string, paso = 3): string {
-  let s = ''
-  for (let i = 0; i < w; i += paso * 2) {
-    const l = Math.min(paso, w - i).toFixed(1)
-    s += `<rect x="${(x + i).toFixed(1)}" y="${y.toFixed(1)}" width="${l}" height="1.2" fill="${color}"/>` +
-      `<rect x="${(x + i).toFixed(1)}" y="${(y + h - 1.2).toFixed(1)}" width="${l}" height="1.2" fill="${color}"/>`
-  }
-  for (let j = 0; j < h; j += paso * 2) {
-    const l = Math.min(paso, h - j).toFixed(1)
-    s += `<rect x="${x.toFixed(1)}" y="${(y + j).toFixed(1)}" width="1.2" height="${l}" fill="${color}"/>` +
-      `<rect x="${(x + w - 1.2).toFixed(1)}" y="${(y + j).toFixed(1)}" width="1.2" height="${l}" fill="${color}"/>`
-  }
-  return s
-}
 
 // La barra conjunta de los pasos (MP10 plegada): un tramo por paso, de largo lo que tardó, y un poco de pista al final
 // mientras trabaja
@@ -83,85 +66,50 @@ export function tramoCascada(desde: number, hasta: number, t0: number, t1: numbe
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${ancho} ${h}">${s}</svg>`
 }
 
-// La semana, día a día (de lunes a domingo): una barra por día, con lo gastado encima; la media de ese día, una raya
-// ámbar; en los que faltan, lo que tocaría para acabar cerca del 100 %, en verde y a trazos; y donde la cuota se
-// renueva, una raya vertical a trazos con «se renueva». `cifrasMedia`: si se ven las cifras de la media, con el ojo de
-// sus botones (1-dic); sin ellas, la raya ámbar sigue, y las cifras de las barras se quedan donde estaban, para que
-// no salten al pulsarlo
-export function semanaSvg(dias: DiaSemana[], ancho: number, o: { cifrasMedia?: boolean } = {}): string {
-  const cifrasMedia = o.cifrasMedia !== false
-  const alto = 140
-  const base = 118
-  const arriba = 22
-  const max = Math.max(1, ...dias.map(d => Math.max(d.valor ?? 0, d.media ?? 0, d.toca ?? 0))) * 1.08
-  const col = ancho / dias.length
-  const bw = Math.min(38, col * 0.62)
-  const y = (v: number) => base - (v / max) * (base - arriba)
-  let s = ''
-  dias.forEach((d, i) => {
-    const cx = col * i + col / 2
-    const x = cx - bw / 2
-    if (d.renueva && i > 0) {
-      const xr = (col * i).toFixed(1)
-      for (let yy = 14; yy < base + 4; yy += 6) s += `<rect x="${xr}" y="${yy}" width="1" height="3" fill="#8e8c85"/>`
-      s += `<text x="${xr}" y="9" text-anchor="middle" font-size="9" fill="#8e8c85" font-family="${LETRA}">se renueva</text>`
-    }
-    // Las cifras de la barra (o de lo que tocaría) y de la media (28-nov: «ponla con números encima o debajo… el
-    // mismo color de la línea», y «que quede el que tiene mayor número arriba»): la de la barra, encima de su barra; la de la
-    // media, encima de su raya o, si ahí choca con la otra o no cabe, debajo. Si la raya pasaría por la cifra de la barra
-    // (la media es algo mayor y su raya queda justo encima de la barra), la de la media va encima de la raya y la de la
-    // barra, debajo. La que cae dentro de una barra, sobre un fondo oscuro
-    const ym = d.media !== null ? y(d.media) : null
-    const cifra = d.valor ?? d.toca
-    const yy = cifra !== null ? y(cifra) : null
-    let yc: number | null = yy !== null ? yy - 6 : null
-    let yt: number | null = null
-    if (ym !== null) {
-      const caja = (yb: number): [number, number] => [yb - 10, yb + 2]
-      const choca = (yb: number) => yc !== null && !(caja(yb)[1] < yc - 11 || yc + 2 < caja(yb)[0])
-      const encima = ym - 4
-      const debajo = ym + 12
-      const cabeArriba = caja(encima)[0] >= 12
-      const cabeAbajo = debajo <= base - 2
-      if (yy !== null && ym > yy - 19 && ym < yy - 1) {
-        if (cabeArriba && cabeAbajo) [yt, yc] = [encima, debajo]
-        // (sin la cifra de la media, la de la barra ocupa su sitio, justo debajo de la raya, sin dejar el hueco)
-        else if (cabeAbajo) [yt, yc] = [debajo, cifrasMedia ? debajo + 13 : debajo]
-        else [yt, yc] = [encima - 13, encima]
-      } else yt = (choca(encima) || !cabeArriba) && cabeAbajo ? debajo : encima
-    }
-    const fondo = (yb: number, texto: string, por: number) => {
-      const w = 6 + texto.length * por
-      return `<rect x="${(cx - w / 2).toFixed(1)}" y="${(yb - 10).toFixed(1)}" width="${w.toFixed(1)}" height="13" rx="3" fill="#232321" fill-opacity="0.9"/>`
-    }
-    if (yy !== null && yc !== null && (d.valor !== null || d.toca !== null)) {
-      const esValor = d.valor !== null
-      const texto = n1((esValor ? d.valor : d.toca) as number)
-      // (un día sin nada, una barra mínima, para que se vea que cuenta; 1-dic)
-      const minima = esValor && base - yy < 3
-      s += `<rect x="${x.toFixed(1)}" y="${(minima ? base - 3 : yy).toFixed(1)}" width="${bw.toFixed(1)}" height="${(minima ? 3 : base - yy).toFixed(1)}" rx="${minima ? 1.5 : 3}" ` +
-        (esValor ? `fill="${d.hoy ? '#9fe3ff' : '#6b6b67'}"/>` : 'fill="rgba(87,194,122,0.10)"/>' + aTrazos(x, yy, bw, base - yy, '#57c27a'))
-      if (yc > yy - 2) s += fondo(yc, texto, 6.2)
-      s += `<text x="${cx.toFixed(1)}" y="${yc.toFixed(1)}" text-anchor="middle" font-size="11" font-weight="700" ` +
-        `fill="${esValor ? (d.hoy ? '#9fe3ff' : '#c9c9c4') : '#57c27a'}" font-family="${LETRA}">${texto}</text>`
-    }
-    if (d.media !== null && ym !== null && yt !== null) {
-      const texto = n1(d.media)
-      s += `<rect x="${(x - 4).toFixed(1)}" y="${(ym - 1).toFixed(1)}" width="${(bw + 8).toFixed(1)}" height="2" fill="#e2b93b"/>`
-      if (cifrasMedia) {
-        s += fondo(yt + 1, texto, 5.6)
-        s += `<text x="${cx.toFixed(1)}" y="${yt.toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#e2b93b" ` +
-          `font-family="${LETRA}">${texto}</text>`
-      }
-    }
-    s += `<text x="${cx.toFixed(1)}" y="${base + 16}" text-anchor="middle" font-size="11" ` +
-      `fill="${d.hoy ? '#e8e6e3' : TEXTO}" font-weight="${d.hoy ? 700 : 400}" font-family="${LETRA}">${d.nombre}</text>`
-  })
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${ancho}" height="${alto}" viewBox="0 0 ${ancho} ${alto}">${s}</svg>`
+// Las piezas de un dibujo que llena su hueco, mida lo que mida, sin deformarse: sin viewBox ni ancho propio, con lo de lado en % y lo
+// demás en px (17-dic: las columnas del panel miden distinto con cada letra de la app, y la cuenta de antes se quedaba corta o se
+// pasaba). Se pinta con dibujoAncho (comun.tsx)
+export const aLoAncho = (alto: number, s: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${alto}">${s}</svg>`
+export const por = (v: number) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(2)}%`
+const px = (v: number | string) => (typeof v === 'number' ? String(Math.round(v * 10) / 10) : v)
+const mueve = (dx?: number) => (dx ? ` transform="translate(${dx} 0)"` : '')
+export const rect = (x: number | string, y: number, w: number | string, al: number, r: number, color: string, dx?: number) =>
+  `<rect x="${px(x)}" y="${px(y)}" width="${px(w)}" height="${px(al)}" rx="${px(r)}" fill="${color}"${mueve(dx)}/>`
+export const texto = (x: number | string, y: number, t: string, tam: number, color: string, o: { negrita?: boolean; ancla?: 'start' | 'middle' | 'end'; dx?: number } = {}) =>
+  `<text x="${px(x)}" y="${px(y)}" font-size="${tam}" font-weight="${o.negrita ? 700 : 500}" fill="${color}" text-anchor="${o.ancla ?? 'start'}" ` +
+  `font-family="${LETRA}"${mueve(o.dx)}>${t}</text>`
+// La marca blanca de por dónde va el tiempo (de 0 a 1), en milésimas: así no cambia el dibujo en cada redibujo, uno por segundo
+export const marcaDe = (va: number, y: number, al: number) =>
+  rect(por(Math.round(Math.min(0.994, Math.max(0.006, va)) * 1000) / 1000), y, 2, al, 1, '#ffffff', -1)
+const llena = (frac: number, y: number, al: number, color: string) =>
+  (frac > 0 ? rect(0, y, al, al, al / 2, color) + rect(0, y, por(frac), al, al / 2, color) : '')
+
+// Las barras de las cinco fichas (17-dic; antes, de cuadritos). La de una cuota: lo gastado y, si se sabe, por
+// dónde va el tiempo; si lo lleno pasa la marca, vas por delante
+export type Barra = { barra: string; alto: number }
+export const lineal = (frac: number, color: string, va?: number): Barra =>
+  ({ barra: aLoAncho(18, rect(0, 5, '100%', 8, 4, T.pista) + llena(frac, 5, 8, color) + (va === undefined ? '' : marcaDe(va, 2, 14))), alto: 18 })
+// La de una cuenta (las sesiones, lo que te toca y lo que hay en marcha): una parte por cada una, hasta `de`; si son
+// tantas que no se distinguirían, lisa
+export const contada = (n: number, de: number, color: string): Barra => {
+  let s = rect(0, 5, '100%', 8, 4, T.pista) + llena(n / Math.max(1, de), 5, 8, color)
+  if (de <= 24) for (let i = 1; i < de; i += 1) s += rect(por(i / de), 5, 2, 8, 0, T.tarjeta, -1)
+  return { barra: aLoAncho(18, s), alto: 18 }
 }
-// Los dos dibujos de su leyenda (CX2): la raya ámbar de la media y el cuadro a trazos de lo que tocaría
-export const rayaMedia = () => '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 14 10"><rect y="4" width="14" height="2" fill="#e2b93b"/></svg>'
-export const cuadroTrazos = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 11 11">${aTrazos(0, 0, 11, 11, '#57c27a', 2)}</svg>`
+// La de la semana en Cuota: partida en sus siete días, con lo de hoy en ámbar al final de lo gastado. Los nombres, si caben
+// (`ancho`, lo que mide más o menos); si no, sus iniciales
+const INICIAL: Record<string, string> = { mié: 'X' }
+export const porDias = (o: { usado: number; hoy: number; va: number; dias: { nombre: string; hoy: boolean }[]; ancho: number }): Barra => {
+  const n = o.dias.length
+  let s = rect(0, 5, '100%', 8, 4, T.pista) + llena(o.usado / 100, 5, 8, '#e2b93b') + llena(Math.max(0, o.usado - o.hoy) / 100, 5, 8, '#9fe3ff')
+  for (let i = 1; i < n; i += 1) s += rect(por(i / n), 5, 1, 8, 0, T.tarjeta, -0.5)
+  // (tan estrecha que se pisarían, sin ellos)
+  const corto = o.ancho / n < 22
+  if (o.ancho / n >= 11) o.dias.forEach((d, i) => {
+    s += texto(por((i + 0.5) / n), 26, corto ? INICIAL[d.nombre] ?? (d.nombre[0] ?? '').toUpperCase() : d.nombre, 10, d.hoy ? T.t1 : T.t3, { negrita: d.hoy, ancla: 'middle' })
+  })
+  return { barra: aLoAncho(30, s + marcaDe(o.va, 2, 14)), alto: 30 }
+}
 
 // Cuándo lo usas: una fila por grupo de días (o por día) y una casilla entera por hora, con lo que diga su fila (la media
 // o lo de ese día). Desde el 28-nov («no me indica muy bien el mapa de calor que uso

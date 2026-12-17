@@ -97,6 +97,7 @@ export function zonaLista(el: El, key: string, id: string, derecha: number): Ren
 // (26-oct: «funciona muy mal»); la zona propia, solo en las casillas enteras
 export function svgPulsable(el: El, key: string, svg: string, w: number, al: number, alt: string, alPulsar: () => void): RenderElement {
   const { Box, Button, Svg } = el
+  if (!Svg) return <Button key={key} label={alt} variant="secondary" onPress={alPulsar} />
   const n = Math.max(1, Math.floor((w + 16 - 24) / 9.8))
   return (
     <Box key={`${key}-k`} position="relative" flexShrink={0}>
@@ -111,7 +112,7 @@ export function svgPulsable(el: El, key: string, svg: string, w: number, al: num
 // Los símbolos de los botones en la terminal
 const GLIFOS: Record<string, string> = {
   copiar: '⧉', enlace: '🔗', carpeta: '🗀', abrir: '▷', ojo: '👁︎', arriba: '▴', abajo: '▾', parar: '■', terminal: '>_', check: '✓',
-  x: '✕', mensaje: '✉', enviar: '➤', derecha: '›', izquierda: '‹', borrar: '⌫',
+  x: '✕', mensaje: '✉', enviar: '➤', derecha: '›', izquierda: '‹', borrar: '⌫', rotar: '⟳',
 }
 
 // ---- Los botones (.btn de las maquetas): 28 de alto, radio 7, borde fino; el principal, cian ----
@@ -425,23 +426,6 @@ export function trazos(w: number, al: number, r: number, color: string, g = 1.5)
   s += arco(m, r + m, r + m, m) + arco(w - r - m, m, w - m, r + m) + arco(w - m, al - r - m, w - r - m, al - m) +
     arco(r + m, al - m, m, al - r - m)
   return s
-}
-
-// Una opción de los menús de la franja (Más y Commit): su icono pixelado y su nombre en una sola etiqueta redonda de
-// fondo suave, que se pulsa entera (it-11, r22: «deberían ser uno… en badges de color de fondo suave»)
-export function etiquetaMenu(el: El, key: string, texto: string, dibujo: string, dw: number, dh: number,
-  alPulsar: (ev?: any) => void): RenderElement {
-  const { Button, Svg } = el
-  if (!Svg) return <Button key={key} label={texto} variant="secondary" onPress={alPulsar} />
-  const al = 28
-  const tam = 12.5
-  const w = Math.round(9 + dw + 7 + anchoTexto(texto, tam) + 11)
-  const s = `<rect x="0.5" y="0.5" width="${w - 1}" height="${al - 1}" rx="8" fill="#bdf0ff1f" stroke="#bdf0ff47"/>` +
-    incrusta(dibujo, 9, (al - dh) / 2, dw, dh) +
-    `<text x="${9 + dw + 7}" y="${(al / 2 + tam * 0.36).toFixed(1)}" font-family="${FUENTE}" font-size="${tam}" font-weight="500" ` +
-    `fill="${T.t1}">${esc(texto)}</text>`
-  return svgPulsable(el, key, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${al}" viewBox="0 0 ${w} ${al}">${s}</svg>`,
-    w, al, texto, alPulsar)
 }
 
 // ---- Las barras (.barra): 6 de alto, redondas, sobre su pista ----

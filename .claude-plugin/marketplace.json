@@ -3,11 +3,17 @@
   "owner": {
     "name": "davidmcaru"
   },
-  "description": "D-137: el panel de las sesiones de Claude, con Marty y Doc",
+  "description": "D-137: el panel de las sesiones de Claude, con Marty y Doc, y la barra de botones de encima del mensaje. Cada uno se instala por su lado",
   "plugins": [
     {
       "name": "d-137",
-      "source": "./d-137"
+      "source": "./d-137",
+      "description": "El panel de tus sesiones de Claude Code, junto al chat"
+    },
+    {
+      "name": "barra",
+      "source": "./barra",
+      "description": "Tus botones, en pixel art y por carpetas, encima del mensaje"
     }
   ]
 }

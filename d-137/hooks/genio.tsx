@@ -10,6 +10,7 @@ import {
 } from './comun'
 import { anchoEtiqueta, boton, chip, etiqueta, filtro, mezcla, separador, T } from './kit'
 import { fijaDe } from './dibujos'
+import { contada } from './graficas'
 
 export type Tipo = 'servidor' | 'comando' | 'agente'
 export const TIPOS: Record<Tipo, { nombre: string; glifo: string; icono: string; texto: string; hex: string }> = {
@@ -118,7 +119,7 @@ export function pestanaGenio(el: El, d: Datos, a: Acciones): RenderElement[] {
     cols: d.cols,
     abajo: abiertoF ? bloque : undefined,
     filas: (['servidor', 'comando', 'agente'] as Tipo[]).map(tp => ({
-      etiqueta: TIPOS[tp].nombre, frac: porTipo(tp).length / total, valor: masLarga(tp), color: TIPOS[tp].hex,
+      etiqueta: TIPOS[tp].nombre, valor: masLarga(tp), ...contada(porTipo(tp).length, total, TIPOS[tp].hex),
     })),
   })
 

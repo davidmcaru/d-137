@@ -7,7 +7,7 @@
 
 Un mod que pone junto al chat lo que pasa en todas las sesiones que tienes abiertas en el PC:<br>
 qué hace cada una, cuál te espera, qué sigue en marcha y cuánto llevas gastado.<br>
-Cada sesión es un personaje en pixel art.
+Cada sesión es un personaje en pixel art. Y, si quieres, tus botones encima del mensaje.
 
 <br>
 
@@ -20,9 +20,9 @@ Cada sesión es un personaje en pixel art.
 <br>
 
 <a href="#qué-hace"><b>Qué hace</b></a> &nbsp;·&nbsp;
+<a href="#la-barra"><b>La barra</b></a> &nbsp;·&nbsp;
 <a href="#instalarlo"><b>Instalarlo</b></a> &nbsp;·&nbsp;
 <a href="#los-personajes"><b>Personajes</b></a> &nbsp;·&nbsp;
-<a href="#ponerle-tus-atajos"><b>Tus atajos</b></a> &nbsp;·&nbsp;
 <a href="#requisitos"><b>Requisitos</b></a> &nbsp;·&nbsp;
 <a href="#cómo-está-hecho"><b>Cómo está hecho</b></a> &nbsp;·&nbsp;
 <a href="#in-english"><b>English</b></a>
@@ -39,18 +39,22 @@ pregunta.
 
 ### Sesión: ¿cómo va esta?
 
-El contexto que lleva gastado, los pasos de su tarea, lo que ha gastado hoy y la sesión entera, en un bloque de 3 × 3:
-cuánto lleva abierta y trabajando, lo que habría costado por la API, sus tokens y lo que hay sin commit (o, sin git, los
-archivos que ha tocado). Debajo, las sesiones de su mismo repo (o de su misma rama, o las que empiezan igual de nombre:
-lo eliges al instalarlo), lo que corre en ellas y lo que te ha entregado (hoy, esta semana o todo), para abrirlo con un
-clic.
+El contexto que lleva gastado, y las 5 horas y la semana de tu cuota, cada una con una raya que marca por dónde deberías ir
+a esta hora. Debajo, la sesión entera, en un bloque de 3 × 3: cuánto lleva abierta y trabajando, lo que habría costado por la API,
+sus tokens y lo que hay sin commit (o, sin git, los archivos que ha tocado). Y después, los pasos de su tarea, las sesiones de
+su mismo repo (o de su misma rama, o las que empiezan igual de nombre: lo eliges al instalarlo), lo que corre en ellas y lo
+que te ha entregado (hoy, esta semana o todo), para abrirlo con un clic.
 
-<img src="Capturas/pestana-sesion.png" alt="La pestaña Sesión: el personaje de esta sesión con su contexto, sus pasos, lo gastado hoy y el bloque de 3 × 3" width="580">
+<img src="Capturas/pestana-sesion.png" alt="La pestaña Sesión: el personaje de esta sesión con su contexto, las 5 horas, la semana y el bloque de 3 × 3" width="580">
 
 ### Todas: ¿cuál me necesita?
 
 Todas las sesiones: cuáles trabajan, esperan o están bloqueadas, cuánto llevan así, quién espera a quién y lo que
 necesita de ti, por orden. Y lo gastado por todas las que ha habido, aunque se borren.
+
+En su ficha, dos botones con su skill, que viene con el mod: [Pendientes](d-137/skills/pendientes/SKILL.md) repasa lo que
+queda por hacer y por contestar, sin tocar nada, y [Cierre](d-137/skills/cierre/SKILL.md) propone qué hacer con lo que creó la
+sesión, aplica solo lo que apruebes y te deja un resumen. También valen escribiendo `/d-137:pendientes` y `/d-137:cierre`.
 
 <img src="Capturas/pestana-todas.png" alt="La pestaña Todas: lo que necesita de ti, primero la sesión bloqueada y después las que esperan, cada una con su frase" width="580">
 
@@ -70,14 +74,22 @@ terminal o páralo. Y lo que han tardado y gastado los subagentes.
 
 ### Cuota: ¿cuánto me queda?
 
-La cuota: la semana, hoy y las 5 horas, si vas por encima o por debajo del ritmo de la semana, lo que gasta cada sesión
-(en %, en tokens o en dólares), a qué horas lo usas (en todo el histórico, el último año, el último mes o esta semana,
-cada casilla con su detalle, y lo que te toca cada hora para llegar al 100 % antes de que se renueve) y lo que ha hecho
-cada una (hoy, esta semana, este mes, este año o todo).
+La cuota: hoy, las 5 horas y la semana, si vas por encima o por debajo de su ritmo, lo que gasta cada sesión (en %, en
+tokens o en dólares), a qué horas lo usas (en todo el histórico, el último año, el último mes o esta semana, cada casilla con
+su detalle, y lo que te toca cada hora para llegar al 100 % antes de que se renueve) y lo que ha hecho cada una (hoy, esta
+semana, este mes, este año o todo). El botón del título cambia la primera barra por la semana pasada o, si usas dos cuentas en
+el mismo PC, por la otra.
 
-<img src="Capturas/pestana-cuota.png" alt="La pestaña Cuota: la semana, hoy y las 5 horas con lo que sobra, y el mapa de a qué horas lo usas" width="580">
+<img src="Capturas/pestana-cuota.png" alt="La pestaña Cuota: hoy, las 5 horas y la semana con lo que sobra, y el mapa de a qué horas lo usas" width="580">
 
-*Las capturas llevan los datos de ejemplo de la prueba del mod.*
+Y la semana, día a día, de cuatro maneras, con lo que te toca gastar cada día que queda: un botón pasa de una a otra.
+
+<p><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="Capturas/semana-quieta.webp">
+  <img src="Capturas/semana.webp" alt="La semana, día a día, en sus cuatro vistas: en columnas, en filas, en una sola barra y en una línea con lo que llevas y a dónde llegarías" width="580">
+</picture></p>
+
+*Las capturas llevan datos de ejemplo.*
 
 ### Y además
 
@@ -87,13 +99,46 @@ cada una (hoy, esta semana, este mes, este año o todo).
   a la otra. Y antes de un `git restore`, `checkout`, `switch`, `stash`, `clean` o `reset --hard` que se llevaría
   cambios sin commit de otra sesión abierta, para una vez y dice qué y de quién. Los dos, solo el de git o ninguno: lo
   eliges al instalarlo.
-- **La franja de atajos**, encima del mensaje: botones que escriben en la caja la skill o la orden que toca (commit,
-  push…), donde esté el cursor y sin mandarla; y «Mods», que deja `/reload-plugins` escrito en todas las sesiones
-  abiertas, para recargar el mod con un Enter en cada una.
 - **Avisos** cuando otra sesión termina o te necesita.
 - **Tu sesión, a la vista**: la de este panel lleva su nombre en cian en todas las pestañas.
+- **Dos órdenes más**: `/rotulo <texto>` cambia el nombre corto de la sesión en los paneles (sin texto, vuelve al suyo), y
+  `/historico` abre el informe de todas las sesiones que ha habido, mes a mes, listo para descargar en PDF.
 - **Todo se queda en tu PC.** El mod no se conecta a nada: lee lo que Claude Code ya guarda en tu carpeta de usuario
   (`~/.claude`) y apunta lo suyo en `~/.claude/d-137`.
+
+## La barra
+
+<p><picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="Capturas/barra-quieta.webp">
+  <img src="Capturas/barra.webp" alt="La barra de encima del mensaje: sus seis carpetas, en pixel art, se abren una a una y enseñan sus botones" width="692">
+</picture></p>
+
+Es otro mod de este repo y se instala aparte: con el panel o sin él. Son botones encima de la caja del mensaje. Cada uno
+escribe en ella lo que más pides, donde esté el cursor y sin mandarlo, para que acabes tú la frase; o abre un programa o una
+página.
+
+**Lo que trae es una muestra, para que la adaptes a lo tuyo.** Sirve tal cual en cualquier proyecto: 30 botones, casi todos en
+seis carpetas, desde aligerar las imágenes hasta preparar la pull request. La propia barra avisa de que es una muestra: pulsa
+ese aviso, o la cabeza de Doc, y se abre el archivo con todos.
+
+### Pon los tuyos
+
+El archivo es `~/.claude/barra/botones.json`, y se crea la primera vez. Guarda, y el cambio se ve en unos segundos en todas las
+sesiones abiertas, sin recargar nada. Un botón es una línea:
+
+```json
+"traducir": { "nombre": "Traducir", "icono": "🌍", "texto": "Traduce esto al inglés, con naturalidad: " }
+```
+
+- Lleva un `texto`, que se escribe en la caja, o un `abre`, la ruta de lo que abre (`~` es tu carpeta de usuario).
+- El `icono` es un emoji o uno de los del archivo, que son rejillas de píxeles.
+- Para que salga, su nombre (`traducir`) va en una de las `carpetas` o en `fuera`, lo que se ve siempre.
+
+Cuando ya sea tuya, borra la línea `muestra` y el aviso desaparece. Al actualizar el mod, tu archivo se queda como está. Lo
+demás, en [`barra/README.md`](barra/README.md).
+
+Uno de los botones, «Mods», deja `/reload-plugins` escrito en la caja; con el panel instalado, en la de todas las sesiones
+abiertas, para recargar los mods con un Enter en cada una.
 
 ## Instalarlo
 
@@ -102,24 +147,31 @@ cada una (hoy, esta semana, este mes, este año o todo).
   <img src="Capturas/instalar.webp" alt="Una terminal instala D-137 con una orden y el panel se abre solo a su lado" width="100%">
 </picture></p>
 
-En una terminal con Claude Code:
+Son dos mods, el panel y la barra: instala uno, otro o los dos. En una terminal con Claude Code, el panel:
 
 ```
 /plugin install d-137 --marketplace davidmcaru/d-137
+```
+
+Y la barra:
+
+```
+/plugin install barra --marketplace davidmcaru/d-137
 ```
 
 Responde `y` para añadir el marketplace y elige el ámbito de usuario (el primero, con Enter). En la sesión donde lo
 instalas funciona al momento; en las que ya estaban abiertas, escribe `/reload-plugins`. El panel se abre solo y, si lo
 cierras, `/marty` o `/d-137` lo vuelven a abrir.
 
-Te pregunta dos cosas, cada una con su desplegable:
+El panel te pregunta dos cosas, cada una con su desplegable:
 
 - **Qué sesiones van juntas** en la pestaña Sesión: las del mismo repo, también desde otro worktree o en otra rama (lo
   que viene marcado); las del mismo repo y tu misma rama; o las que empiezan igual de nombre, si pones a tus sesiones
   nombres como «Web-01 Portada» y «Web-02 Menú».
 - **Qué frenos quieres**: los dos, solo el de git o ninguno.
 
-Se cambia luego en `/config` o con `/plugin configure d-137@d-137`.
+Se cambia luego en `/config` o con `/plugin configure d-137@d-137`. La barra te pregunta una, que puedes dejar vacía: dónde
+está tu archivo de botones, por si lo guardas en otro sitio.
 
 <details>
 <summary><b>Desde la consola, desde la app de escritorio o sin GitHub</b></summary>
@@ -130,20 +182,37 @@ Desde la consola de tu sistema:
 
 ```
 claude plugin install d-137 --marketplace davidmcaru/d-137
+claude plugin install barra --marketplace davidmcaru/d-137
 ```
 
 En la app de escritorio de Claude: pulsa **+** junto a la caja del mensaje, luego **Plugins**, **Add marketplace** con
-`davidmcaru/d-137` y, por último, **Add plugin**.
+`davidmcaru/d-137` y, por último, **Add plugin** en cada uno de los que quieras.
 
 En Windows, sin GitHub: descarga el ZIP (**Code → Download ZIP**), descomprímelo donde quieras y haz doble clic en
-`Instalar D-137.cmd`. Si luego mueves la carpeta, vuelve a hacerlo desde el sitio nuevo.
+`Instalar D-137.cmd`, que instala los dos (desde una consola, con `panel` o `barra` detrás, solo ese). Si luego mueves la
+carpeta, vuelve a hacerlo desde el sitio nuevo.
 
 Instalado desde la consola o con `Instalar D-137.cmd`, no pregunta: se queda con lo marcado.
 
 </details>
 
-Para ponerlo al día: `claude plugin update d-137@d-137` y `/reload-plugins`. Para quitarlo:
-`/plugin uninstall d-137@d-137`.
+### Ponerlo al día
+
+Desde la consola de tu sistema: la primera línea mira qué hay nuevo, y las otras dos lo ponen.
+
+```
+claude plugin marketplace update d-137
+claude plugin update d-137@d-137
+claude plugin update barra@d-137
+```
+
+Y en cada sesión abierta, `/reload-plugins`.
+
+**Si vienes de la 1.5 o de una anterior**, la barra iba dentro del panel y ahora va aparte. Para seguir teniéndola, la última
+línea, esta vez, es `claude plugin install barra@d-137`. Tus atajos de `atajos.ts` no pasan solos: ponlos en su archivo, como
+dice [Pon los tuyos](#pon-los-tuyos).
+
+Para quitarlos: `/plugin uninstall d-137@d-137` y `/plugin uninstall barra@d-137`.
 
 ## Los personajes
 
@@ -163,31 +232,10 @@ Todos, con sus cuatro caras, en [`Dibujos/Personajes`](Dibujos/Personajes).
 
 ![Los 25 personajes de las sesiones, en fila, con su nombre](Capturas/desfile.svg)
 
-## Ponerle tus atajos
-
-![La franja de encima del mensaje, con el menú «Más» abierto](Capturas/franja.png)
-
-La franja viene con ejemplos, y todas sus rutas están en un archivo,
-[`d-137/hooks/atajos.ts`](d-137/hooks/atajos.ts):
-
-- **Fotos, Música, Vídeos y Recortes**, a la vista, y **Trabajo, Estudios y Gustos**, en «Más», escriben «Usa la skill
-  _nombre_ (lee _ruta_): » para que acabes tú la frase. Vienen apuntando a `~/.claude/skills/<nombre>/SKILL.md`.
-- **La cabeza de Doc** abre una página tuya, y **Analizar** y **Analizar Pro**, un `.cmd`, como con doble clic: la de
-  Doc puede ser también un `.cmd`, el que arranque tu panel. Si el archivo no está, el panel te dice qué ruta falta.
-- **Cerrar-Tanda**, en «Commit», sigue la receta de `.claude/commands/cerrar-tanda.md` del repo antes del commit y el
-  push.
-- **Cierre de sesión y Pendientes**, los dos botones de la ficha de Todas, escriben tu skill de cerrar una sesión y la de
-  repasar lo que queda, con la frase entera.
-
-Tras cambiarlo, pulsa «Mods» (en «Más») o escribe `/reload-plugins` en cada sesión.
-
-Dos órdenes más: `/rotulo <texto>` cambia el nombre corto de la sesión en los paneles (sin texto, vuelve al suyo), y
-`/historico` abre el informe de todas las sesiones que ha habido, mes a mes, listo para descargar en PDF.
-
 ## Requisitos
 
-- **Claude Code con mods** (los plugins de hooks en TypeScript). Probado con la versión 2.1.309, en la app de
-  escritorio y en la terminal.
+- **Claude Code con mods** (los plugins de hooks en TypeScript). Probado con la versión 2.1.347, en la app de
+  escritorio; en la terminal, que no pinta los dibujos, con las pruebas del mod.
 - **Windows** (probado en Windows 11). En macOS y Linux no está probado: abrir archivos y carpetas, y leer las
   transcripciones de más de 4 MB, van por PowerShell y el Explorador de Windows.
 
@@ -199,8 +247,10 @@ Claude Code aún no ha dicho cuándo se renueva tu cuota semanal, el mod supone 
 - TypeScript, sin dependencias ni imágenes: cada dibujo es una rejilla de píxeles escrita en el código y pintada en
   SVG.
 - Cada sesión deja su ficha en `~/.claude/d-137` cada 3 segundos, y el panel de cada una lee las de todas.
-- Las pruebas usan el banco de pruebas de Claude Code: [`Herramientas/d-137.test.tsx`](Herramientas/d-137.test.tsx).
-- Lo que hace cada parte, cómo funciona por dentro y cómo cambiarlo, en [`d-137/README.md`](d-137/README.md).
+- Las pruebas usan el banco de pruebas de Claude Code: [`Herramientas/d-137.test.tsx`](Herramientas/d-137.test.tsx) y
+  [`Herramientas/barra.test.tsx`](Herramientas/barra.test.tsx).
+- Lo que hace cada parte, cómo funciona por dentro y cómo cambiarlo, en [`d-137/README.md`](d-137/README.md) y
+  [`barra/README.md`](barra/README.md).
 
 <details>
 <summary><b>Las carpetas del repo</b></summary>
@@ -209,10 +259,11 @@ Claude Code aún no ha dicho cuándo se renueva tu cuota semanal, el mod supone 
 
 ```
 .claude-plugin/marketplace.json   el marketplace, para instalarlo desde GitHub
-d-137/                            el mod
-Herramientas/                     la prueba, la vista previa, el instalador, el que pinta los dibujos y el desfile, y
+d-137/                            el panel
+barra/                            la barra, con su muestra de botones (botones.json)
+Herramientas/                     las pruebas, la vista previa, el instalador, el que pinta los dibujos y el desfile, y
                                   el generador de los personajes (generador/, en Python)
-Dibujos/                          todos los dibujos del mod, en imagen (Dibujos.html, para verlos juntos)
+Dibujos/                          todos los dibujos de los dos, en imagen (Dibujos.html, para verlos juntos)
 Capturas/                         las imágenes de este README
 Instalar D-137.cmd                el instalador para Windows, sin GitHub
 ```
@@ -230,6 +281,11 @@ one needs you, what is still running and how much quota you have used. Each sess
 the same one, and you can pick another from its tab. Windows only for now, and everything stays on your PC. The panel
 and this page are in Spanish.
 
+There is a second mod, installed on its own: a bar of pixel-art buttons above the prompt, in folders, each one writing the
+prompt you use most. It ships with a sample in Spanish, and yours go in `~/.claude/barra/botones.json`, read again as soon as
+you save it.
+
 ```
 /plugin install d-137 --marketplace davidmcaru/d-137
+/plugin install barra --marketplace davidmcaru/d-137
 ```

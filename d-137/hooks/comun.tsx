@@ -1,15 +1,16 @@
 // Lo común de las cinco pestañas de D-137 (rediseño de las iteraciones 1 a 10, Diseno-Panel): los cuatro estados con su
 // color, los tiempos, la tarjeta de borde fino, su cabecera con el único botón de plegar (a la derecha), la ficha de
-// arriba (el dibujo en su marco, la línea grande, el nombre y tres filas de cuadritos, igual en las cinco) y la rejilla
+// arriba (el dibujo en su marco, la línea grande, el nombre y tres filas con su barra, igual en las cinco) y la rejilla
 // de casillas. Los colores de texto y de borde son claves del tema de la app, que siguen el modo claro u oscuro; los
 // fondos, en hexadecimal con transparencia; los dibujos llevan sus colores dentro
 import type { RenderElement } from 'claude-code'
 
 import type {
-  Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, HechosSesion, Mandada, Paso, Pestana, Registro, Reparto, Tarea,
+  Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, HechosSesion, Mandada, OtraCuenta, Paso, Pestana, Registro, Reparto, Tarea,
   TotalesHistorico,
 } from '../types'
-import { cuadritos, icono, marty as martyQuieto } from './dibujos'
+import { icono, marty as martyQuieto } from './dibujos'
+import type { Barra } from './graficas'
 import { anchoTexto, boton, chip, esc, plegarK, separador, svgPulsable, T } from './kit'
 
 export type Est = 'trabaja' | 'espera' | 'bloqueada' | 'parada'
@@ -160,6 +161,10 @@ export type Ui = {
   semanaMedia?: string
   // si se ven las cifras de esa media, con el ojo de sus botones; por defecto, no (1-dic)
   semanaCifras?: boolean
+  // cuál de sus cuatro vistas se ve, con el botón de su esquina (semana.tsx; 17-dic)
+  semanaVista?: string
+  // la barra de arriba de Cuota, con el botón de su título (calculos.ts, barraDe; 17-dic)
+  barraPortales?: string
 }
 export type Datos = {
   ahora: number
@@ -173,10 +178,10 @@ export type Datos = {
   t1: number
   hecho: string
   entregas: Entrega[]
-  gasto: number | null
   marcha: Tarea[]
   cuota: Cuota
   global: CuotaGlobal
+  otraCuenta?: OtraCuenta | null
   registros: Registro[]
   historico: TotalesHistorico | null
   // lo mismo, de esta semana de la cuota y de todo
@@ -241,6 +246,12 @@ export function dibujoLleno(el: El, source: string, alto: number, alt: string): 
   const { Box, Svg } = el
   if (!Svg) return null
   return <Box flexDirection="row"><Svg source={source} alt={alt.trim() || 'dibujo'} height={alto} /></Box>
+}
+// Y uno que se ajusta a su hueco sin encogerse (graficas.ts, aLoAncho): el ancho se lo da la caja, hasta el que tenga
+export function dibujoAncho(el: El, source: string, alto: number, alt: string): RenderElement | null {
+  const { Box, Svg } = el
+  if (!Svg) return null
+  return <Box flexDirection="row"><Svg source={source} alt={alt.trim() || 'dibujo'} width={1600} height={alto} /></Box>
 }
 // Los Martys son de 16 × 16: a 16, 32 o 48 px cada píxel cae entero y no sale borroso
 // Una figura de ficha (fichaDe, docDe, fijaDe), lo más grande que quepa en su recuadro y con su proporción: el de la
@@ -320,13 +331,13 @@ export function cabecera(el: El, o: {
 
 // La ficha de arriba, igual de alta y ancha en las cinco pestañas: el dibujo en su marco, la línea de arriba grande y
 // en negrita, el nombre debajo (con lo que se diga delante, `antesNombre`: el botón pequeño del enlace en Sesión) y tres
-// filas de cuadritos con su cifra. Desplegada (la de Marty), debajo de una raya y a todo lo ancho, lo que se diga (`abajo`)
+// filas con su barra lineal y su cifra (graficas.ts; hasta el 17-dic, de cuadritos). Desplegada (la de Marty), debajo de una raya y a todo lo ancho, lo que se diga (`abajo`)
 //
 // La línea de arriba (9-nov: en un panel estrecho, o con un nombre largo, la carpeta echaba fuera el botón de
 // plegar): el botón, siempre a la derecha y entero; el título («quién · lo suyo»), hasta el 60 % de la fila; lo de la
 // derecha (`derecha`: la carpeta de Sesión, los avisos de Decisión, las cuentas de Activo), en lo que quede, que se acorta
 // solo; y el título, en lo que eso no use, cortado con «…» si no cabe
-export type FilaFicha = { etiqueta: string; frac: number; valor: string; color: string }
+export type FilaFicha = { etiqueta: string; valor: string } & Barra
 export type Titulo = { quien: string; estado: string; color: string }
 // lo de la derecha de la línea de arriba, para el sitio que tiene (en px): lo que se pinta y lo que mide, o nada
 export type Derecha = (max: number) => { el: unknown; ancho: number } | null
@@ -346,24 +357,18 @@ export function ficha(el: El, o: {
   const entero = anchoTitulo(`${o.titulo.quien}${SEP}${o.titulo.estado}`)
   const der = o.derecha ? o.derecha(Math.max(0, col - fijo - HUECO - Math.min(entero, Math.round(col * 0.6)))) : null
   const maxTitulo = Math.max(0, col - fijo - (der ? der.ancho + HUECO : 0))
-  // los cuadritos que caben entre la etiqueta y la cifra (unos 7,9 px por columna en el escritorio), todos los que
-  // quepan, con el hueco de uno o dos antes de la cifra: con 14 como mucho, en un panel ancho quedaba un hueco grande
-  // (28-oct; medido en sus capturas: la cuenta de antes se quedaba unos 40 px corta)
-  // y, si el panel es tan estrecho que no caben cinco, ninguno: solo la etiqueta y la cifra (26-oct)
-  const caben = Math.floor((o.cols * 7.9 - 185 - 17 * 7.9) / 12)
-  const conBarra = caben >= 5
-  // dos de más, con su ancho: el escritorio los encoge justo hasta llenar su hueco, así nunca se comen el margen de la
-  // derecha ni dejan hueco (la cuenta de columnas es aproximada)
-  const n = caben + 2
+  // la columna de las cifras, la de la más larga, para que las tres barras midan lo mismo
+  const cifras = Math.max(6, ...o.filas.map(f => Math.ceil(f.valor.length * 0.9)))
   // la cifra, a la derecha de su hueco y con el margen del bloque de abajo: así acaban en el mismo sitio, sea cual sea
   // su ancho (28-oct: con «0» en Decisión y Activo no casaban; con «59 %», por casualidad, sí)
   const fila = (f: FilaFicha) => (
-    <Box key={`${o.key}-${f.etiqueta}`} flexDirection="row" alignItems="center" gap="sm" paddingRight="xl">
+    <Box key={`${o.key}-${f.etiqueta}`} flexDirection="row" alignItems="flex-start" gap="xs" paddingRight="xl">
       <Box width={9} flexShrink={0}><Text size="footnote" color={T.t3} wrap="truncate-end">{f.etiqueta}</Text></Box>
       <Box flexGrow={1} minWidth={0}>
-        {conBarra ? dibujoLleno(el, cuadritos(f.frac, f.color, n, 9, 3, true), 9, `${f.etiqueta}: ${f.valor}`) : null}
+        {/* (en un panel tan estrecho que no cabe, solo la etiqueta y la cifra) */}
+        {o.cols >= 38 ? dibujoAncho(el, f.barra, f.alto, `${f.etiqueta}: ${f.valor}`) : null}
       </Box>
-      <Box width={8} flexShrink={0} flexDirection="row" justifyContent="flex-end"><Text size="footnote" weight="bold" tabular wrap="truncate-end">{f.valor}</Text></Box>
+      <Box width={cifras} flexShrink={0} flexDirection="row" justifyContent="flex-end"><Text size="footnote" weight="bold" tabular wrap="truncate-end">{f.valor}</Text></Box>
     </Box>
   )
   return (
@@ -389,7 +394,7 @@ export function ficha(el: El, o: {
               {o.antesNombre}
               <Box flexShrink={1} minWidth={0}><Text size="footnote" color={T.t3} wrap="truncate-end">{o.nombre}</Text></Box>
             </Box>
-          ) : <Text size="footnote" color={T.t3} wrap="truncate-end">{o.nombre}</Text>}
+          ) : o.nombre ? <Text size="footnote" color={T.t3} wrap="truncate-end">{o.nombre}</Text> : null}
           {o.filas.map(fila)}
         </Box>
       </Box>
@@ -535,12 +540,14 @@ export function pastilla(el: El, key: string, texto: string, color: string, fond
   return chip(el, key, texto, hexDe(color), { punto: false, fondo, mono })
 }
 
-// Un dibujo pulsable (el Marty de una casilla, el Trabajador, un icono de la franja): el escritorio solo deja texto dentro
+// Un dibujo pulsable (el Marty de una casilla, el Trabajador): el escritorio solo deja texto dentro
 // de un botón, así que encima del dibujo va uno de caracteres en blanco (U+2800, unos 9 px cada uno). El botón lleva su
 // relleno aunque no se vea (unos 12 px por lado) y, si no cabe, el escritorio lo corta con «…», que sí se ve: la capa
 // sobresale una columna por cada lado y lleva los caracteres que caben (26-oct: «asocia el botón al Marty»)
 export function pulsable(el: El, key: string, figura: unknown, anchoPx: number, alPulsar: () => void): RenderElement {
-  const { Box, Button } = el
+  const { Box, Button, Svg } = el
+  // en la terminal, sin dibujo que tapar, una flecha al lado de su nombre
+  if (!Svg) return <Button key={`${key}-p`} label="▸" plain onPress={alPulsar} />
   const n = Math.max(1, Math.floor((anchoPx + 16 - 24) / 9.8))
   return (
     <Box key={key} position="relative" flexShrink={0}>

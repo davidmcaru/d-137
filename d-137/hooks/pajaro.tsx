@@ -12,6 +12,7 @@ import {
   insigniaCabe, letra, mini, pct0, plural, respuesta, tarjeta, toque, VERDE,
 } from './comun'
 import { insignia as bola, fijaDe, icono as iconoD, marca, marty, tenue } from './dibujos'
+import { contada } from './graficas'
 import {
   anchoTexto, boton, esc, FUENTE, iconoCaja, incrusta, letraBoton, mezcla, numero, separador, svgPulsable, T, tecla, trazos,
 } from './kit'
@@ -118,6 +119,8 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
       { etiqueta: 'Avisos', valor: String(avisos.length), color: T.error }],
   ])
 
+  // las tres barras, a la misma escala: ocho o, si alguna pasa, la que más
+  const tope = Math.max(8, nDec, avisos.length, nMandadas)
   const cabeza = ficha(el, {
     key: 'ficha',
     dibujo: figuraEn(el, fijaDe('pajaro'), 'Paloma mensajera'),
@@ -129,9 +132,9 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
     nombre: `${plural(nDec, 'decisión', 'decisiones')} · ${plural(pendientes.length, 'sesión', 'sesiones')}`,
     cols: d.cols,
     filas: [
-      { etiqueta: 'Decisiones', frac: Math.min(1, nDec / 8), valor: String(nDec), color: ESTADOS.espera.hex },
-      { etiqueta: 'Avisos', frac: Math.min(1, avisos.length / 8), valor: String(avisos.length), color: '#d8d8d2' },
-      { etiqueta: 'Mandadas', frac: Math.min(1, nMandadas / 8), valor: String(nMandadas), color: VERDE },
+      { etiqueta: 'Decisiones', valor: String(nDec), ...contada(nDec, tope, ESTADOS.espera.hex) },
+      { etiqueta: 'Avisos', valor: String(avisos.length), ...contada(avisos.length, tope, '#d8d8d2') },
+      { etiqueta: 'Mandadas', valor: String(nMandadas), ...contada(nMandadas, tope, VERDE) },
     ],
   })
 

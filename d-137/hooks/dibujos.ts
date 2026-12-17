@@ -1,6 +1,6 @@
 // Los dibujos del panel, todos en SVG (lo único que el escritorio pinta fuera de una caja o un texto): los cuatro de las
 // fichas (Doc, Paloma mensajera, Trabajador y la pistola de portales, elegidos en las iteraciones 8 y 9 del rediseño), los
-// Martys con su animación, las barras de cuadritos, la letra pixelada del rótulo de la elegida, las marcas y los
+// Martys con su animación, la letra pixelada del rótulo de la elegida, las marcas y los
 // iconos de trazo (los de Lucide, que son los que dibuja la app). Dentro de un botón no cabe un Svg: allí van glifos
 import { MARTYS } from './martys'
 import type { Sprite } from './martys'
@@ -36,58 +36,6 @@ export const PISTOLA: Dibujo = {
 
 // Trabajador del color de un tipo de lo que corre (agentes, servidores, comandos)
 export const genioDe = (color: string) => quieto({ filas: GENIO.filas, pal: { ...GENIO.pal, b: color } }, `mk:${color}`)
-// Los iconos pixelados de la franja (los de la maqueta, it2_comun.PIXEL_ICOS del rediseño), los de sus menús de Más y
-// Commit y la cabeza de Doc
-export const ICONOS_FRANJA: Record<string, Dibujo> = {
-  fotos: { filas: ['....####....', '.##########.', '############', '####oooo####', '###oowwoo###', '###owwwwo###', '###oowwoo###',
-    '####oooo####', '############', '.##########.'], pal: { '#': '#e0b341', o: '#7a5a10', w: '#fff3c4' } },
-  // la cámara con un más arriba a la derecha (Analizar Pro)
-  fotosPro: { filas: ['....####.....s.', '.##########.sss', '############.s.', '####oooo####...', '###oowwoo###...', '###owwwwo###...',
-    '###oowwoo###...', '####oooo####...', '############...', '.##########....'], pal: { '#': '#e0b341', o: '#7a5a10', w: '#fff3c4', s: '#bdf0ff' } },
-  musica: { filas: ['....######', '....######', '....#....#', '....#....#', '....#....#', '..###..###', '.####.####', '.####.####',
-    '..##...##.'], pal: { '#': '#5aa9ff' } },
-  videos: { filas: ['############', '#ww#ww#ww#w#', '############', '............', '############', '#..........#', '#..rr......#',
-    '#..rrrr....#', '#..rr......#', '#..........#', '############'], pal: { '#': '#ee5a5a', w: '#ffffff', r: '#ffffff' } },
-  recortes: { filas: ['..#........', '..#........', '#########..', '..#.....#..', '..#.....#..', '..#.....#..', '..#.....#..',
-    '..#.....#..', '..#########', '........#..', '........#..'], pal: { '#': '#a78bfa' } },
-  push: { filas: ['.....#.....', '....###....', '...#####...', '..#######..', '.....#.....', '.....#.....', '.....#.....',
-    '.....#.....', '...........', '#.........#', '###########'], pal: { '#': '#d7dbe0' } },
-  mas: { filas: ['......###.', '.....###..', '....###...', '...######.', '..######..', '.....##...', '....##....', '...##.....',
-    '..##......', '.#........'], pal: { '#': '#d7dbe0' } },
-  commit: { filas: ['.....#.....', '.....#.....', '.....#.....', '...#####...', '..##...##..', '..#.....#..', '..##...##..',
-    '...#####...', '.....#.....', '.....#.....', '.....#.....'], pal: { '#': '#d7dbe0' } },
-  iguala: { filas: ['.#.......#.', '###.....###', '.#.......#.', '.#.......#.', '..#.....#..', '...#...#...', '....#.#....',
-    '.....#.....', '.....#.....', '....###....', '.....#.....'], pal: { '#': '#d7dbe0' } },
-  igualar: { filas: ['.#...#...#.', '###.###.###', '.#...#...#.', '.#...#...#.', '.#...#...#.', '.#...#...#.', '.#...#...#.',
-    '.#...#...#.', '.#...#...#.'], pal: { '#': '#d7dbe0' } },
-  e2e: { filas: ['...#####...', '....#.#....', '....#.#....', '....#.#....', '...#...#...', '..#.....#..', '.#.......#.',
-    '#.ggggggg.#', '#ggggggggg#', '#ggggggggg#', '.#########.'], pal: { '#': '#d7dbe0', g: '#5cd65c' } },
-  tanda: { filas: ['..........#', '.........##', '........##.', '.......##..', '#.....##...', '##...##....', '.##.##.....',
-    '..###......', '...#.......'], pal: { '#': '#5cd65c' } },
-  ver: { filas: ['...#####...', '.##.....##.', '#...ppp...#', '#...ppp...#', '#...ppp...#', '.##.....##.', '...#####...'],
-    pal: { '#': '#d7dbe0', p: '#7cc4ff' } },
-  analizar: { filas: ['..####.....', '.#....#....', '#..ww..#...', '#.w....#...', '#......#...', '#......#...', '.#....#....',
-    '..####.##..', '.......##..', '........##.', '.........##'], pal: { '#': '#e0b341', w: '#fff3c4' } },
-  analizarPro: { filas: ['..####...s.', '.#....#.sss', '#..ww..#.s.', '#.w....#...', '#......#...', '#......#...',
-    '.#....#....', '..####.##..', '.......##..', '........##.', '.........##'], pal: { '#': '#e0b341', w: '#fff3c4', s: '#bdf0ff' } },
-  trabajo: { filas: ['....####....', '...#....#...', '############', '#bbbbbbbbbb#', '#bbbbbbbbbb#', '#####oo#####',
-    '#bbbbbbbbbb#', '#bbbbbbbbbb#', '############'], pal: { '#': '#c8a27a', b: '#8d6b4a', o: '#f2d48a' } },
-  estudios: { filas: ['.####.####.', '#....#....#', '#.##.#.##.#', '#....#....#', '#.##.#.##.#', '#....#....#', '#.##.#.##.#',
-    '.####.####.', '.....#.....'], pal: { '#': '#7cc4ff' } },
-  gustos: { filas: ['.###...###.', '#####.#####', '###########', '###########', '.#########.', '..#######..', '...#####...',
-    '....###....', '.....#.....'], pal: { '#': '#f472b6' } },
-  recargar: { filas: ['...#####...', '..#.....#.#', '.#.......##', '#.......###', '#..........', '..........#', '###.......#',
-    '##.......#.', '#.#.....#..', '...#####...'], pal: { '#': '#d7dbe0' } },
-  // compactar: una flecha que baja hasta la raya, la raya doble y otra que sube
-  compact: { filas: ['....#....', '..#.#.#..', '...###...', '....#....', '#########', '.........', '#########', '....#....',
-    '...###...', '..#.#.#..', '....#....'], pal: { '#': '#d7dbe0' } },
-  doc: { filas: DOC.filas.slice(0, 10), pal: DOC.pal },
-}
-export const iconoFranja = (nombre: string) => {
-  const d = ICONOS_FRANJA[nombre] ?? ICONOS_FRANJA.push!
-  return quieto(d, `fr:${nombre}`)
-}
-
 export const spriteDe = (tag?: string): Sprite =>
   MARTYS.find(m => m.tag === tag) ?? RESERVA.find(m => m.tag === tag) ?? (MARTYS[0] as Sprite)
 
@@ -277,22 +225,6 @@ export function cabezaDe(tag: string | undefined): Figura {
 // Trabajador, Paloma mensajera y la pistola de portales, los de sus fichas
 export const fijaDe = (k: 'genio' | 'pajaro' | 'pistola'): Figura => figura(FICHAS[k] as Dibujo, k)
 
-// Las barras de las fichas: cuadritos redondeados, llenos hasta la fracción
-// (`estira`: con su ancho y sin proporción fija, para que dibujoLleno lo encoja justo hasta llenar su hueco)
-export function cuadritos(frac: number, color: string, n = 14, lado = 9, hueco = 3, estira = false): string {
-  const llenos = frac > 0 ? Math.max(1, Math.min(n, Math.round(frac * n))) : 0
-  return guardado(`c:${llenos}:${color}:${n}:${lado}:${estira ? 1 : 0}`, () => {
-    let s = ''
-    for (let i = 0; i < n; i += 1) {
-      s += `<rect x="${i * (lado + hueco)}" y="0" width="${lado}" height="${lado}" rx="2" ` +
-        `fill="${i < llenos ? color : 'rgba(128,128,128,0.22)'}"/>`
-    }
-    const w = n * (lado + hueco) - hueco
-    return `<svg xmlns="http://www.w3.org/2000/svg"${estira ? ` width="${w}" height="${lado}" preserveAspectRatio="none"` : ''} viewBox="0 0 ${w} ${lado}">${s}</svg>`
-  })
-}
-export const anchoCuadritos = (n = 14, lado = 9, hueco = 3) => n * (lado + hueco) - hueco
-
 // Una barra lisa, con su pista
 export function barra(frac: number, color: string, w: number, h = 6): string {
   const lleno = frac > 0 ? Math.max(h, Math.round(Math.min(1, frac) * w)) : 0
@@ -396,6 +328,7 @@ export const ICONOS: Record<string, string> = {
   parar: '<rect width="12" height="12" x="6" y="6" rx="2"/>',
   camara: '<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/>',
   borrar: '<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/>',
+  rotar: '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5"/>',
 }
 export type Icono = keyof typeof ICONOS | string
 export const icono = (nombre: Icono, color: string) => guardado(`i:${nombre}:${color}`, () =>

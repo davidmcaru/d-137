@@ -3,7 +3,7 @@
 // día (registro\<id>.json: lo que gastó y lo que hizo, aunque se cierre), su histórico (historico\<id>.json: lo de cada
 // día, sin caducar y aunque se borre) y la cuota de todas (cuota.json, que escribe una sola sesión). Las fichas de los
 // mods de antes se leen igual: lo que les falta sale vacío
-import type { CuotaGlobal, Ficha, HechosSesion, Historico, Registro, Repo } from '../types'
+import type { CuotaGlobal, Ficha, HechosSesion, Historico, Registro, Repo, Tramo } from '../types'
 import { porNombre } from './ajustes'
 
 // Los personajes que se reparten entre las sesiones (26-oct): los Martys y los de reserva, con su nombre. El de dos
@@ -237,28 +237,115 @@ export async function guardaHechos($: any, h: HechosSesion) {
   HECHOS.delete(`${h.id}.json`)
   await $.fs.write(`${await carpeta($)}/hecho/${h.id}.json`, JSON.stringify(h))
 }
-// (vacía si aún no hay archivo; null si lo hay y no se puede leer, a medio escribir o roto: entonces no se escribe encima,
-// que se perdería todo lo apuntado, desde el 1-dic sin límite; la revisión del 28-nov)
-export async function leeGlobal($: any): Promise<CuotaGlobal | null> {
-  const ruta = `${await carpeta($)}/cuota.json`
+// Cada cuenta de Claude tiene su cuota, que se renueva a su hora, así que lo gastado se apunta por cuenta, cada una en su
+// archivo (17-dic). Cuál es
+// la de esta sesión lo dice la app al abrirla; en la terminal, que no lo dice, la última que se usó. Aquí, por el principio de
+// sus códigos (la cuenta y su organización: una misma cuenta puede tener dos planes)
+let cuentaApp: string | undefined
+async function cuentaDe($: any, tramos: Tramo[]): Promise<string> {
+  if (cuentaApp === undefined) {
+    const [c, o] = [await $.env.get('CLAUDE_CODE_ACCOUNT_UUID'), await $.env.get('CLAUDE_CODE_ORGANIZATION_UUID')]
+      .map(x => String(x ?? '').replace(/[^0-9a-z]/gi, '').slice(0, 8))
+    cuentaApp = c ? `${c}-${o || '0'}` : ''
+  }
+  return cuentaApp || (tramos[tramos.length - 1]?.cuenta ?? '')
+}
+async function leeTramos($: any): Promise<Tramo[] | null> {
+  const ruta = `${await carpeta($)}/cuota/cuentas.json`
   try {
-    const g = JSON.parse(await $.fs.read(ruta)) as CuotaGlobal
-    if (!g || typeof g !== 'object') return null
-    return { dias: g.dias ?? {}, horas: g.horas ?? {}, ultimo: g.ultimo, ...(Array.isArray(g.fuera) ? { fuera: g.fuera } : {}) }
+    const l = (JSON.parse(await $.fs.read(ruta)) as { tramos?: Tramo[] }).tramos
+    return Array.isArray(l) ? l.filter(t => t && typeof t.desde === 'number' && typeof t.cuenta === 'string') : null
   } catch {
     try {
       await $.fs.stat(ruta)
       return null
     } catch {
-      return { dias: {}, horas: {} }
+      return []
     }
   }
+}
+// Al abrirse la sesión: su cuenta y, si no es la última que se usó, desde cuándo se usa esta (la primera, desde siempre)
+export async function apuntaCuenta($: any): Promise<string> {
+  const tramos = await leeTramos($)
+  const cuenta = await cuentaDe($, tramos ?? [])
+  if (tramos && cuenta && tramos[tramos.length - 1]?.cuenta !== cuenta) {
+    const desde = tramos.length ? await $.clock.now() : 0
+    try {
+      await $.fs.write(`${await carpeta($)}/cuota/cuentas.json`, JSON.stringify({ tramos: [...tramos, { desde, cuenta }] }))
+    } catch {
+      // sin poder escribirlo, lo apunta la siguiente que se abra
+    }
+  }
+  return cuenta
+}
+// Las horas de cada día en que se usaba otra cuenta, desde el primer día con algo de esta: cada hora es de la que estaba
+// puesta a su mitad
+export function horasDeOtra(tramos: Tramo[], cuenta: string, primero: string, ahora: number): Record<string, string> {
+  const out: Record<string, string> = {}
+  if (tramos.every(t => t.cuenta === cuenta)) return out
+  const ultimos = [...tramos].reverse()
+  const de = (t: number) => ultimos.find(x => x.desde <= t)?.cuenta ?? tramos[0]?.cuenta
+  for (let d = new Date(`${primero}T12:00:00`); diaDe(d.getTime()) <= diaDe(ahora); d.setDate(d.getDate() + 1)) {
+    const dia = diaDe(d.getTime())
+    const m = Array.from({ length: 24 }, (_, h) => {
+      const t = new Date(`${dia}T${dos(h)}:30:00`).getTime()
+      return t <= ahora && de(t) !== cuenta ? '1' : '0'
+    }).join('')
+    if (m.includes('1')) out[dia] = m
+  }
+  return out
+}
+// (vacía si aún no hay archivo; null si lo hay y no se puede leer, a medio escribir o roto: entonces no se escribe encima,
+// que se perdería todo lo apuntado, desde el 1-dic sin límite; la revisión del 28-nov). La de la primera cuenta sigue con lo
+// que había en cuota.json, de cuando no se separaban; sin saber la cuenta, es ese mismo archivo
+async function rutaCuota($: any, cuenta: string): Promise<string> {
+  return `${await carpeta($)}/${cuenta ? `cuota/${cuenta}` : 'cuota'}.json`
+}
+export async function leeGlobal($: any): Promise<CuotaGlobal | null> {
+  const tramos = await leeTramos($)
+  if (!tramos) return null
+  const cuenta = await cuentaDe($, tramos)
+  for (const ruta of [await rutaCuota($, cuenta), ...(cuenta && (tramos[0]?.cuenta ?? cuenta) === cuenta ? [await rutaCuota($, '')] : [])]) {
+    try {
+      const g = JSON.parse(await $.fs.read(ruta)) as CuotaGlobal
+      if (!g || typeof g !== 'object') return null
+      const dias = g.dias ?? {}
+      const ahora = await $.clock.now()
+      const otra = horasDeOtra(tramos, cuenta, Object.keys(dias).sort()[0] ?? diaDe(ahora), ahora)
+      return { dias, horas: g.horas ?? {}, ultimo: g.ultimo, ...(Array.isArray(g.fuera) ? { fuera: g.fuera } : {}),
+        ...(Object.keys(otra).length ? { otra } : {}) }
+    } catch {
+      try {
+        await $.fs.stat(ruta)
+        return null
+      } catch {
+        // ese no está: el siguiente, si lo hay
+      }
+    }
+  }
+  return { dias: {}, horas: {} }
+}
+// La otra cuenta, si hay más de una: la última que se usó que no es esta, con la última lectura de su semana
+export async function leeOtraCuenta($: any): Promise<{ cuenta: string; pct: number; resetsAt?: string } | null> {
+  const tramos = (await leeTramos($)) ?? []
+  const esta = await cuentaDe($, tramos)
+  const cuenta = [...tramos].reverse().find(t => t.cuenta !== esta)?.cuenta
+  if (!esta || !cuenta) return null
+  for (const ruta of [await rutaCuota($, cuenta), ...(tramos[0]?.cuenta === cuenta ? [await rutaCuota($, '')] : [])]) {
+    try {
+      const u = (JSON.parse(await $.fs.read(ruta)) as CuotaGlobal).ultimo
+      return u ? { cuenta, pct: u.pct, resetsAt: u.resetsAt } : null
+    } catch {
+      // ese no está: el siguiente, si lo hay
+    }
+  }
+  return null
 }
 // Todos los días y todas las horas, sin límite desde el 1-dic, para el histórico (hasta el 28-nov, 42 días, y hasta el
 // 1-dic, 400: unos 150 bytes por día, unos 55 KB al año), y los días apartados
 export async function guardaGlobal($: any, g: CuotaGlobal) {
   const fuera = g.fuera ?? []
-  await $.fs.write(`${await carpeta($)}/cuota.json`, JSON.stringify({
+  await $.fs.write(await rutaCuota($, await cuentaDe($, (await leeTramos($)) ?? [])), JSON.stringify({
     ultimo: g.ultimo,
     dias: g.dias,
     horas: g.horas,

@@ -5,23 +5,23 @@ import type { RenderElement } from 'claude-code'
 
 import type { Cuota, Ficha } from '../types'
 import {
-  deEstaSemana, detalleHora, gastadoDesde, horasDe, porSesion, puntosPorDolar, ritmo, semanaDiaADia, tocaHasta, usoDia,
-  ventanaSemana,
+  barraDe, cuotas, deEstaCuenta, deOtraCuenta, detalleHora, diasCuota, gastadoDesde, horasDe, porSesion, puntosPorDolar, ritmo, semanaPasada, tocaHasta, usoDia,
 } from './calculos'
 import type { FilaHoras, ModoHoras, SemanaCuota } from './calculos'
-import type { Acciones, Datos, El } from './comun'
+import type { Acciones, Datos, El, FilaFicha } from './comun'
 import {
-  AMARILLO, cabecera, CIAN, COLOR_ESTA, corto, diaCorto, diaDicho, dibujo, dibujoLleno, dolares, esEsta, ficha, figuraEn, hora, ico,
+  AMARILLO, cabecera, CIAN, COLOR_ESTA, corto, diaCorto, diaDicho, dibujo, dibujoLleno, dolares, esEsta, ficha, figuraEn, hora,
   interiorTarjeta, millones, mini, pct, pct0, plural, tarjeta, VERDE,
 } from './comun'
 import { fijaDe } from './dibujos'
 import { diaDe } from './fichas'
 import {
-  ALTO_HORAS, barrasCasillaSvg, COLORES_TOCA, cuadroTrazos, dosBarrasSvg, ejeHorasSvg, escalaHorasSvg, filaHorasSvg, rayaMedia, semanaSvg,
+  ALTO_HORAS, barrasCasillaSvg, COLORES_TOCA, dosBarrasSvg, ejeHorasSvg, escalaHorasSvg, filaHorasSvg, lineal, porDias,
 } from './graficas'
 import { anchoFiltro, anchoFiltros, anchoTexto, barra, filtro, icono, separador, svgPulsable, T, toque, zonaMapa } from './kit'
 import { MARTYS } from './martys'
 import { RESERVA } from './personajes'
+import { semanaAbierta } from './semana'
 
 const colorDe = (tag: string) => (MARTYS.find(m => m.tag === tag) ?? RESERVA.find(m => m.tag === tag))?.camiseta ?? '#9a9a96'
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
@@ -38,71 +38,45 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
   const g = d.global
   // La semana de la cuota, aunque esta sesión no sepa cuándo se renueva: la de las demás o, si nadie lo sabe, desde el
   // lunes a las 0:00 (calculos.ts); y su %, el de esta sesión o el de todas, si es de esta semana
-  const vent = ventanaSemana(d.cuota, g, d.ahora)
-  const mia = deEstaSemana(d.cuota.semana, vent.fin)
-  const deTodas = deEstaSemana(g.ultimo, vent.fin)
-  const semana = Math.max(mia ?? 0, deTodas ?? 0)
-  const haySemana = typeof mia === 'number' || typeof deTodas === 'number'
+  const vent = cuotas(d.cuota, g, d.yo, d.otras, d.ahora)
+  const semana = vent.semana ?? 0
+  const haySemana = typeof vent.semana === 'number'
   const usoHoy = usoDia(g, hoy)
-  const cinco = d.cuota.horas?.pct
+  // lo de cada sesión, solo con esta cuenta (17-dic)
+  const regs = deEstaCuenta(d.registros, g)
   const cuotaV: Cuota = { ...d.cuota, semana: { pct: semana, resetsAt: new Date(vent.fin).toISOString() } }
   const va = haySemana ? ritmo(cuotaV, d.ahora) : null
-  const ancho = Math.max(240, Math.min(560, Math.round((d.cols - 8) * 7.2)))
   const desde = `el ${DIAS[new Date(vent.inicio).getDay()] ?? ''} a las ${hora(vent.inicio)}`
 
-  // La ficha, con su semana día a día al desplegarla; la media de cada día, de la de antes que se elija con sus tres
-  // botones: el histórico (todas las semanas que hay), el año (52) o el mes (4), por defecto (28-nov: «3 botones con
-  // opciones mes, trimestre y año»; desde el 1-dic, el histórico en vez del trimestre, y en ese orden). El ojo, a la
-  // derecha del todo, enseña u oculta las cifras de la media; por defecto, ocultas. Las rayas de la media y las cifras de
-  // la semana (la blanca, la azul de hoy y la verde) se ven siempre
+  // La barra de arriba, con el botón de la línea del título, que las va pasando (17-dic): la
+  // otra cuenta, si hay dos, o lo de hoy; y la semana pasada
+  const otra = d.otraCuenta ?? null
+  const cual = barraDe(d.ui.barraPortales, !!otra)
+  const suya = otra ? deOtraCuenta(otra, d.ahora) : null
+  const pasada = semanaPasada(g, vent.inicio)
+  const deArriba: FilaFicha = cual === 'otra' && otra && suya
+    ? { etiqueta: otra.nombre || 'La otra', valor: pct0(suya.pct), ...lineal(suya.pct / 100, T.morado, suya.va) }
+    : cual === 'pasada' ? { etiqueta: 'Pasada', valor: pasada === null ? '—' : pct0(pasada), ...lineal((pasada ?? 0) / 100, '#8b8b86') }
+      : { etiqueta: 'Hoy', valor: pct(usoHoy), ...lineal((usoHoy ?? 0) / (100 / 7), AMARILLO) }
+  // La ficha: lo de hoy, contra lo que toca al día (la semana entre siete), las 5 horas y la semana, partida en sus días y con lo de
+  // hoy en ámbar (17-dic). Al desplegarla, la semana día a día (semana.tsx)
   const abiertoF = d.ui.abiertos.ficha === true
-  const MEDIAS: [string, string, number, string][] = [
-    ['historico', 'Histórico', Infinity, 'de todo el histórico'], ['ano', 'Año', 52, 'del último año'], ['mes', 'Mes', 4, 'del último mes'],
-  ]
-  const media = MEDIAS.find(m => m[0] === (d.ui.semanaMedia || 'mes')) ?? (MEDIAS[2] as [string, string, number, string])
-  const cifrasMedia = d.ui.semanaCifras === true
   const cabeza = ficha(el, {
     key: 'ficha',
     dibujo: figuraEn(el, fijaDe('pistola'), 'La pistola de portales'),
     titulo: { quien: 'Cuota y día', estado: va === null ? (haySemana ? pct0(semana) : 'sin datos') : va >= 0 ? `sobra ${pct(va)}` : `falta ${pct(-va)}`,
       color: va === null ? 'inactive' : va >= 0 ? 'success' : 'error' },
+    derecha: max => (max < 31 ? null : { el: filtro(el, 'ficha-barra', { icono: 'rotar', activo: false }, () => a.ui('barraPortales', 'siguiente')), ancho: 31 }),
     plegable: { clave: 'ficha', abierto: abiertoF, a },
-    nombre: haySemana ? `${pct0(semana)} de la semana` : 'La cuota llega con la primera respuesta de Claude',
+    nombre: haySemana ? '' : 'La cuota llega con la primera respuesta de Claude',
     cols: d.cols,
     filas: [
-      // con un decimal, como «Hoy»; Claude Code lo da en enteros: «98,0 %»
-      { etiqueta: 'Semana', frac: semana / 100, valor: haySemana ? pct(semana) : '—', color: CIAN },
-      { etiqueta: 'Hoy', frac: (usoHoy ?? 0) / (100 / 7), valor: pct(usoHoy), color: AMARILLO },
-      { etiqueta: '5 h', frac: (cinco ?? 0) / 100, valor: typeof cinco === 'number' ? pct0(cinco) : '—', color: VERDE },
+      deArriba,
+      { etiqueta: '5 h', valor: typeof vent.horas === 'number' ? pct0(vent.horas) : '—', ...lineal((vent.horas ?? 0) / 100, VERDE, vent.vaHoras) },
+      { etiqueta: 'Semana', valor: haySemana ? pct0(semana) : '—',
+        ...porDias({ usado: semana, hoy: usoHoy ?? 0, va: vent.vaSemana, dias: diasCuota(vent.inicio, d.ahora), ancho: d.cols * 7.5 - 275 }) },
     ],
-    debajo: abiertoF ? (
-      <Box key="semana" flexDirection="column" gap="sm">
-        {separador(el, 'sem-l1')}
-        <Box flexDirection="row" alignItems="center" gap="xs" flexWrap="wrap">
-          {ico(el, 'grafica', T.t3, 13)}
-          <Text size="caption" weight="semibold" color={T.t3}>La semana, día a día</Text>
-          <Box flexGrow={1} />
-          <Box key="sem-medias" flexDirection="row" gap="xs">
-            {MEDIAS.map(([k, texto]) =>
-              filtro(el, `sem-${k}`, { texto, activo: media[0] === k, color: media[0] === k ? T.acento : undefined }, () => a.ui('semanaMedia', k)))}
-            {filtro(el, 'sem-ojo', { icono: 'ojo', activo: cifrasMedia, color: cifrasMedia ? T.acento : undefined }, () => a.ui('semanaCifras', !cifrasMedia))}
-          </Box>
-        </Box>
-        {dibujo(el, semanaSvg(semanaDiaADia(g, cuotaV, d.ahora, media[2]), ancho, { cifrasMedia }), ancho, 140, 'La semana, día a día')}
-        {separador(el, 'sem-l2')}
-        <Box key="sem-ley" flexDirection="row" flexWrap="wrap" columnGap="md" rowGap="xs">
-          <Box flexDirection="row" alignItems="center" gap="xs">
-            {dibujo(el, rayaMedia(), 14, 10, 'la raya de tu media')}
-            {/* de qué es la media, la que diga su botón (28-nov: «la media entiendo que es histórica») */}
-            <Text size="caption" color={T.t3}>{`tu media de ese día, ${media[3]}`}</Text>
-          </Box>
-          <Box flexDirection="row" alignItems="center" gap="xs">
-            {dibujo(el, cuadroTrazos(), 11, 11, 'el cuadro a trazos')}
-            <Text size="caption" color={T.t3}>lo que tocaría para acabar cerca del 100 %</Text>
-          </Box>
-        </Box>
-      </Box>
-    ) : null,
+    debajo: abiertoF ? semanaAbierta(el, d, a, cuotaV, vent) : null,
   })
 
   // Por sesión: lo de hoy (plegado) o lo de la semana y hoy (desplegado), solo de las que han gastado algo desde que se
@@ -110,14 +84,14 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
   // ordene por semanal y no el diario»), desplegado, por lo de la semana; plegado, por lo de hoy; una fila por sesión de la
   // app (calculos.ts, porSesion), con su rótulo y nada más («solo el código de nombre»); plegado,
   // solo las que han gastado hoy (las demás, en una línea), y las cerradas, en gris
-  const k = puntosPorDolar(g, d.registros, d.ahora)
+  const k = puntosPorDolar(g, regs, d.ahora)
   const abiertoS = d.ui.abiertos.porSesion === true
   const unidad = UNIDADES[d.ui.unidad] ? d.ui.unidad : 'pct'
   // el % sale de los dólares; las barras, de los dólares o de los tokens (las proporciones del % son las de los dólares)
   const enUnidad = (usd: number, tok: number) => (unidad === 'tok' ? tok : unidad === 'usd' ? usd : k === null ? null : usd * k)
   const base = (usd: number, tok: number) => (unidad === 'tok' ? tok : usd)
   const cifra = (n: number | null) => (unidad === 'tok' ? millones(n) : unidad === 'usd' ? dolares(n) : pct(n))
-  const todasFilas = porSesion(d.registros, todas, vent.inicio, d.ahora, d.claves ?? {})
+  const todasFilas = porSesion(regs, todas, vent.inicio, d.ahora, d.claves ?? {})
     .sort((x, y) => (abiertoS ? base(y.usdSemana, y.tokSemana) - base(x.usdSemana, x.tokSemana) || base(y.usdHoy, y.tokHoy) - base(x.usdHoy, x.tokHoy)
       : base(y.usdHoy, y.tokHoy) - base(x.usdHoy, x.tokHoy) || base(y.usdSemana, y.tokSemana) - base(x.usdSemana, x.tokSemana)))
   const soloHoy = !abiertoS
@@ -138,7 +112,7 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
   const cero = new Date(d.ahora)
   cero.setHours(0, 0, 0, 0)
   const suma = (fn: (usd: number, tok: number) => number | null, desdeT: number) => fn(
-    d.registros.reduce((s, r) => s + gastadoDesde(r, 'usd', desdeT), 0), d.registros.reduce((s, r) => s + gastadoDesde(r, 'tok', desdeT), 0))
+    regs.reduce((s, r) => s + gastadoDesde(r, 'usd', desdeT), 0), regs.reduce((s, r) => s + gastadoDesde(r, 'tok', desdeT), 0))
   const totales = unidad === 'pct'
     ? `Sem. ${haySemana ? pct0(semana) : '—'} · Día ${pct(usoHoy)}`
     : `Sem. ${cifra(suma(enUnidad, vent.inicio))} · Día ${cifra(suma(enUnidad, cero.getTime()))}`

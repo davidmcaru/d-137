@@ -1,9 +1,9 @@
-// Pinta en imagen todos los dibujos del mod, en la carpeta Dibujos del repo. El mod no usa imágenes: sus dibujos son
-// rejillas de píxeles escritas en su código (d-137\hooks\personajes.ts, martys.ts y dibujos.ts). Esto las lee de ahí y
-// saca:
+// Pinta en imagen todos los dibujos de los dos mods, en la carpeta Dibujos del repo. No usan imágenes: sus dibujos son
+// rejillas de píxeles escritas en su código (d-137\hooks\personajes.ts, martys.ts y dibujos.ts; los iconos de la barra, en
+// barra\botones.json). Esto las lee de ahí y saca:
 // - Personajes\: los personajes de las sesiones, cada uno con sus cuatro estados (trabajando, esperando, bloqueado y
 //   pausado), la cabeza de su pestaña y su dibujo pequeño de las casillas;
-// - Otros\: las caras de Doc, Paloma mensajera, Trabajador, la pistola de portales y los iconos de la franja;
+// - Otros\: las caras de Doc, Paloma mensajera, Trabajador, la pistola de portales y los iconos de la barra;
 // - Dibujos.html, para verlos todos juntos, con su nombre.
 // Lo que lee del código se lo da también a quien lo pida con require.
 // Sin nada instalado: solo Node. Uso: node dibujos.cjs (o doble clic en «Rehacer dibujos.cmd»)
@@ -50,7 +50,7 @@ const NOMBRES = literal(fichas, 'const NOMBRES')
 const dibujos = lee('dibujos.ts')
 const DOC = literal(dibujos, 'export const DOC')
 const PISTOLA = literal(dibujos, 'export const PISTOLA')
-const ICONOS_FRANJA = literal(dibujos, 'export const ICONOS_FRANJA', { DOC })
+const ICONOS_BARRA = JSON.parse(fs.readFileSync(path.join(MOD, 'barra', 'botones.json'), 'utf8')).iconos
 const CABEZAS = literal(dibujos, 'const CABEZAS')
 const nombreDe = tag => NOMBRES[tag] ?? tag
 
@@ -142,9 +142,9 @@ function escribir() {
     fs.writeFileSync(path.join(SALIDA, 'Otros', nombre), lamina(claves.map(k => FICHAS[k])))
     return { titulo, img: `Otros/${nombre}` }
   })
-  const iconos = Object.keys(ICONOS_FRANJA)
-  fs.writeFileSync(path.join(SALIDA, 'Otros', 'Iconos de la franja.png'), lamina([...iconos.map(k => ICONOS_FRANJA[k]), PISTOLA], 16))
-  otros.push({ titulo: `Iconos de la franja (${iconos.join(', ')}) y la pistola pequeña de la pestaña Cuota`, img: 'Otros/Iconos de la franja.png' })
+  const iconos = Object.keys(ICONOS_BARRA)
+  fs.writeFileSync(path.join(SALIDA, 'Otros', 'Iconos de la barra.png'), lamina([...iconos.map(k => ICONOS_BARRA[k]), PISTOLA], 16))
+  otros.push({ titulo: `Iconos de la barra (${iconos.join(', ')}) y la pistola pequeña de la pestaña Cuota`, img: 'Otros/Iconos de la barra.png' })
 
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
   const html = `<!doctype html><html lang="es"><meta charset="utf-8"><title>Dibujos de D-137</title>
@@ -159,11 +159,12 @@ code{font-family:Consolas,monospace;font-size:13px;color:#bdf0ff}
 <h1>Los dibujos de D-137</h1>
 <p>Todo lo que dibuja el mod, sacado de su código (<code>d-137\\hooks</code>), que es donde viven: el mod no usa imágenes.
 Estas se rehacen con <code>Herramientas\\Rehacer dibujos.cmd</code>. Para cambiar un dibujo, su rejilla, en
-<code>d-137\\hooks</code> (<code>personajes.ts</code>, <code>martys.ts</code> y <code>dibujos.ts</code>).</p>
+<code>d-137\\hooks</code> (<code>personajes.ts</code>, <code>martys.ts</code> y <code>dibujos.ts</code>) o, si es de la barra, en
+<code>barra\\botones.json</code>.</p>
 <h2>Los personajes de las sesiones (${filas.length})</h2>
 <p>Cada uno: trabajando, esperando, bloqueado y pausado; la cabeza de su pestaña; y su dibujo pequeño de las casillas.</p>
 ${filas.map((f, i) => `<div class="f"><div class="n"><b>${i + 1}. ${esc(f.nombre)}</b><span>código: ${esc(f.tag)}</span></div><img src="${encodeURI(f.img)}" alt="${esc(f.nombre)}"></div>`).join('\n')}
-<h2>Doc, las fichas de las otras pestañas y la franja</h2>
+<h2>Doc, las fichas de las otras pestañas y la barra</h2>
 ${otros.map(o => `<div class="f"><div class="n"><b>${esc(o.titulo)}</b></div><img src="${encodeURI(o.img)}" alt="${esc(o.titulo)}"></div>`).join('\n')}
 </main></html>
 `

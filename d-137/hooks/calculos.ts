@@ -2,7 +2,7 @@
 // lo de cada sesión sale de lo que cuesta cada una (el coste en dólares que lleva su motor): el % de un día, repartido
 // según lo que costó cada sesión ese día. Con varias sesiones a la vez, restar el % de antes y el de después contaría lo
 // de todas en cada una
-import type { CuotaGlobal, Cuota, Ficha, Lectura, Registro } from '../types'
+import type { CuotaGlobal, Cuota, Ficha, Lectura, OtraCuenta, Registro } from '../types'
 import { diaDe } from './fichas'
 
 const DIA = 86400000
@@ -14,6 +14,27 @@ export function usoDia(g: CuotaGlobal, dia: string): number | null {
   // un día apartado, con datos falsos (el 11 y el 12-nov), no se sabe
   if (!d || (g.fuera ?? []).includes(dia)) return null
   return Math.max(0, d.fin - d.ini) + (d.antes ?? 0)
+}
+
+// Con más de una cuenta (17-dic): si a esa hora se usaba otra; y si ese día se usó otra más de la mitad, que entonces no es
+// un día de esta ni cuenta en sus medias (contarlo como cero las bajaría sin que hubieras parado)
+const deOtra = (g: CuotaGlobal, dia: string, hora: number) => g.otra?.[dia]?.[hora] === '1'
+const diaDeOtra = (g: CuotaGlobal, dia: string) => (g.otra?.[dia]?.split('1').length ?? 1) - 1 > 12
+// Lo de cada sesión con esta cuenta: sin lo que gastó en las horas en que se usaba otra
+export function deEstaCuenta(registros: Registro[], g: CuotaGlobal): Registro[] {
+  const otra = g.otra ?? {}
+  const solo = (l: number[] | undefined, m: string) => l?.map((v, h) => (m[h] === '1' ? 0 : v))
+  return registros.map(r => (!Object.keys(r.dias).some(d => otra[d]) ? r : {
+    ...r,
+    dias: Object.fromEntries(Object.entries(r.dias).map(([d, x]) => {
+      const m = otra[d]
+      if (!m) return [d, x]
+      const usdH = solo(x.usdH, m)
+      const tokH = solo(x.tokH, m)
+      const suma = (l: number[]) => l.reduce((a, b) => a + (b ?? 0), 0)
+      return [d, { ...x, usd: usdH ? suma(usdH) : diaDeOtra(g, d) ? 0 : x.usd, ...(usdH ? { usdH } : {}), ...(tokH ? { tokH, tok: suma(tokH) } : {}) }]
+    })),
+  }))
 }
 
 // Cuántos puntos de la semana vale un dólar, con lo de los últimos siete días que tienen las dos cosas (el % del día y
@@ -81,7 +102,7 @@ export function gastadoDesde(r: Registro, que: 'usd' | 'tok', desde: number): nu
 
 // La lectura más nueva de todas las sesiones: la ventana que se renueva más tarde y, en ella, el % más alto (el uso
 // solo crece dentro de una ventana)
-export function mejorLectura(lecturas: Lectura[]): { semana?: number; renueva?: string; horas?: number } {
+export function mejorLectura(lecturas: Lectura[]): { semana?: number; renueva?: string; horas?: number; renuevaHoras?: string } {
   let semana: number | undefined
   let renueva: string | undefined
   let horas: number | undefined
@@ -104,7 +125,29 @@ export function mejorLectura(lecturas: Lectura[]): { semana?: number; renueva?: 
       } else if (Math.abs(t - ya) <= 1800000) horas = Math.max(horas, l.horas)
     }
   }
-  return { semana, renueva, horas }
+  return { semana, renueva, horas, renuevaHoras: renuevaH }
+}
+// Las 5 horas, con la lectura más nueva de las sesiones de esta cuenta (17-dic: una sesión recién recargada, que aún no había
+// preguntado nada, no las sabía): cuánto va y cuándo se renuevan; si ya se han renovado, cero
+export function cincoHoras(cuota: Cuota, yo: Ficha | null, otras: Ficha[], ahora: number): { pct: number; fin?: number } | null {
+  const mia: Lectura[] = cuota.horas ? [{ horas: cuota.horas.pct, renuevaHoras: cuota.horas.resetsAt, cuando: ahora }] : []
+  const deOtras = otras.filter(f => (f.cuenta ?? '') === (yo?.cuenta ?? '')).map(f => f.lectura).filter((l): l is Lectura => !!l)
+  const m = mejorLectura([...mia, ...deOtras])
+  if (typeof m.horas !== 'number') return null
+  const fin = fechaDe(m.renuevaHoras)
+  return fin !== null && fin <= ahora ? { pct: 0 } : { pct: m.horas, ...(fin !== null ? { fin } : {}) }
+}
+// Cómo van las dos cuotas ahora, para las fichas de Sesión y de Cuota: lo gastado de cada una (nada, si aún no se sabe) y por dónde
+// va su tiempo, de 0 a 1. La de la semana, la de esta sesión o la de todas, si es de esta semana
+export type Cuotas = { semana?: number; inicio: number; fin: number; vaSemana: number; horas?: number; vaHoras?: number }
+export function cuotas(cuota: Cuota, g: CuotaGlobal, yo: Ficha | null, otras: Ficha[], ahora: number): Cuotas {
+  const v = ventanaSemana(cuota, g, ahora)
+  const sabidas = [deEstaSemana(cuota.semana, v.fin), deEstaSemana(g.ultimo, v.fin)].filter((x): x is number => typeof x === 'number')
+  const cinco = cincoHoras(cuota, yo, otras, ahora)
+  return {
+    ...v, vaSemana: (ahora - v.inicio) / (v.fin - v.inicio), ...(sabidas.length ? { semana: Math.max(...sabidas) } : {}),
+    ...(cinco ? { horas: cinco.pct, ...(cinco.fin ? { vaHoras: Math.max(0, 1 - (cinco.fin - ahora) / (5 * 3600000)) } : {}) } : {}),
+  }
 }
 
 // La sesión que lleva la cuota de todas: la que llegó antes de las que van con este panel
@@ -174,6 +217,10 @@ export function apunta(g: CuotaGlobal, pct: number, renueva: string | undefined,
 // lunes y martes para acabar el miércoles al 100 %»); hasta entonces eran los de esta semana, de la ventana de antes
 export type DiaSemana = { dia: string; nombre: string; valor: number | null; media: number | null; toca: number | null; hoy: boolean; renueva: boolean }
 const NOMBRES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
+export const nombreDia = (dia: string) => NOMBRES[new Date(`${dia}T12:00:00`).getDay()] ?? ''
+// Los siete días de la semana de la cuota, desde el de la renovación
+export const diasCuota = (inicio: number, ahora: number) =>
+  Array.from({ length: 7 }, (_, i) => diaDe(inicio + 3600000 + i * DIA)).map(dia => ({ dia, nombre: nombreDia(dia), hoy: dia === diaDe(ahora) }))
 // La media de cada día, la de ese día de la semana en las `semanas` de antes: 4 (el mes), 52 (el año) o todas (el histórico,
 // con Infinity), con sus botones (28-nov: «3 botones con opciones mes, trimestre y año»; desde el 1-dic, el histórico en
 // vez del trimestre). Como en «Cuándo lo usas», los días sin nada desde el primero apuntado cuentan como cero, y los
@@ -182,8 +229,7 @@ export function semanaDiaADia(g: CuotaGlobal, cuota: Cuota, ahora: number, seman
   const fin = fechaDe(cuota.semana?.resetsAt) ?? ahora + DIA
   const hoy = diaDe(ahora)
   const usado = cuota.semana?.pct ?? 0
-  const ventana: string[] = []
-  for (let i = 0; i < 7; i += 1) ventana.push(diaDe(fin - SEMANA + 3600000 + i * DIA))
+  const ventana = diasCuota(fin - SEMANA, ahora).map(x => x.dia)
   const quedan = ventana.filter(d => d > hoy).length
   const toca = quedan > 0 ? Math.max(0, 100 - usado) / quedan : null
   const cambios = new Set([diaDe(fin - SEMANA), diaDe(fin)])
@@ -197,12 +243,12 @@ export function semanaDiaADia(g: CuotaGlobal, cuota: Cuota, ahora: number, seman
       const dk = diaDe(fecha.getTime() - k * SEMANA)
       // de ahí para atrás ya no hay datos (con el histórico, `semanas` no tiene fin)
       if (dk < primero) break
-      if ((g.fuera ?? []).includes(dk)) continue
+      if ((g.fuera ?? []).includes(dk) || diaDeOtra(g, dk)) continue
       previos.push(usoDia(g, dk) ?? 0)
     }
     return {
       dia: d,
-      nombre: NOMBRES[fecha.getDay()] ?? '',
+      nombre: nombreDia(d),
       // un día que ya ha llegado sin nada apuntado, desde el primero con datos, vale 0, con su barra mínima y su «0,0»
       // (1-dic); uno apartado, no se sabe
       valor: d <= hoy ? usoDia(g, d) ?? (d >= primero && !(g.fuera ?? []).includes(d) ? 0 : null) : null,
@@ -212,6 +258,28 @@ export function semanaDiaADia(g: CuotaGlobal, cuota: Cuota, ahora: number, seman
       renueva: cambios.has(d),
     }
   })
+}
+
+// En cuánto acabó la semana de antes: lo de sus días, y de los dos en que se renovó, solo su parte
+export function semanaPasada(g: CuotaGlobal, inicio: number): number | null {
+  const [primero = '', ...demas] = diasCuota(inicio - SEMANA, inicio).map(x => x.dia)
+  const d = g.dias[primero]
+  const partes = [d ? Math.max(0, d.fin - d.ini) : null, ...demas.map(x => usoDia(g, x)), g.dias[diaDe(inicio)]?.antes ?? null]
+  return partes.some(x => x !== null) ? Math.min(100, partes.reduce<number>((s, x) => s + (x ?? 0), 0)) : null
+}
+// La semana de la otra cuenta: lo que llevaba la última vez que se usó, o cero si ya se ha renovado, y por dónde va su tiempo
+export function deOtraCuenta(o: OtraCuenta, ahora: number): { pct: number; va?: number } {
+  if (fechaDe(o.resetsAt) === null) return { pct: o.pct }
+  const v = ventanaSemana({ semana: o }, { dias: {}, horas: {} }, ahora)
+  return { pct: deEstaSemana(o, v.fin) ?? 0, va: (ahora - v.inicio) / (v.fin - v.inicio) }
+}
+// La barra de arriba de Cuota (17-dic): la otra cuenta, si usas dos; si no, la de hoy; y la que sigue al pulsar su botón: lo de hoy, la semana pasada y la otra cuenta, si la hay
+export type BarraPortales = 'hoy' | 'pasada' | 'otra'
+export const barraDe = (v: unknown, hayOtra: boolean): BarraPortales =>
+  (v === 'hoy' || v === 'pasada' || (v === 'otra' && hayOtra) ? v : hayOtra ? 'otra' : 'hoy')
+export const siguienteBarra = (v: unknown, hayOtra: boolean): BarraPortales => {
+  const b = barraDe(v, hayOtra)
+  return b === 'hoy' ? 'pasada' : b === 'pasada' && hayOtra ? 'otra' : 'hoy'
 }
 
 // Si vas por delante o por detrás de lo que tocaría a estas alturas de la semana (en línea recta hasta el 100 %)
@@ -279,14 +347,15 @@ const dos = (n: number) => String(n).padStart(2, '0')
 // llegado, y contarlas como cero bajaría la media de la tarde a mitad del día
 // Los días sin nada apuntado, desde el primero que lo tiene, cuentan como cero: ese día no se usó desde este PC (28-nov:
 // la media salía más alta de lo que era, porque solo contaba los días con algo)
-// Y los apartados (`fuera`: días con datos falsos), no cuentan
+// Y los apartados (`fuera`: días con datos falsos), no cuentan, ni las horas en que se usaba otra
+// cuenta (17-dic)
 function mediaDe(g: CuotaGlobal, dias: string[], ahora: number): number[] {
   const hoy = diaDe(ahora)
   const hora = new Date(ahora).getHours()
   const primero = Object.keys(g.horas).sort()[0] ?? hoy
   const validos = dias.filter(d => d >= primero && !(g.fuera ?? []).includes(d))
   return ceros().map((_, h) => {
-    const filas = validos.filter(d => !(d === hoy && h > hora)).map(d => g.horas[d])
+    const filas = validos.filter(d => !(d === hoy && h > hora) && !deOtra(g, d, h)).map(d => g.horas[d])
     return filas.length ? filas.reduce((s, f) => s + (f?.[h] ?? 0), 0) / filas.length : 0
   })
 }
@@ -353,7 +422,10 @@ export function tocaHasta(g: CuotaGlobal, usado: number, ahora: number, fin: num
   const fuera = g.fuera ?? []
   const dias = Array.from({ length: SEMANAS_COSTUMBRE * 7 }, (_, i) => new Date(mediodia - (i + 1) * DIA))
     .filter(d => diaDe(d.getTime()) >= primero && !fuera.includes(diaDe(d.getTime())))
-  const media = (ds: Date[], h: number) => (ds.length ? ds.reduce((s, d) => s + (g.horas[diaDe(d.getTime())]?.[h] ?? 0), 0) / ds.length : 0)
+  const media = (ds: Date[], h: number) => {
+    const con = ds.map(d => diaDe(d.getTime())).filter(d => !deOtra(g, d, h))
+    return con.length ? con.reduce((s, d) => s + (g.horas[d]?.[h] ?? 0), 0) / con.length : 0
+  }
   const perfiles: Record<number, number[]> = {}
   const perfil = (sem: number): number[] => {
     const ya = perfiles[sem]

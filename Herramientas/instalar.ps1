@@ -1,5 +1,7 @@
-﻿# Instala el mod D-137 en este PC: Claude Code lo leerá de la carpeta «Mod D-137» (la de encima de esta), su
-# marketplace local «d-137». Si ya estaba, lo quita y lo vuelve a poner (por si la carpeta se ha movido).
+﻿# Instala en este PC los dos mods de D-137, el panel y la barra: Claude Code los leerá de esta carpeta (la de encima de esta),
+# su marketplace local «d-137». Si ya estaban, los quita y los vuelve a poner (por si la carpeta se ha movido). Con
+# «-Solo panel» o «-Solo barra», solo ese.
+param([ValidateSet('los-dos', 'panel', 'barra')][string]$Solo = 'los-dos')
 $carpeta = Split-Path -Parent $PSScriptRoot
 $claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
 if (-not $claude) {
@@ -14,10 +16,11 @@ if (-not $claude) {
   exit 1
 }
 Write-Host ('Claude Code: ' + $claude)
-Write-Host ('El mod, desde: ' + $carpeta)
-& $claude plugin uninstall d-137@d-137 --scope user --keep-data 2>&1 | Out-Null
+Write-Host ('Los mods, desde: ' + $carpeta)
+$mods = if ($Solo -eq 'panel') { @('d-137') } elseif ($Solo -eq 'barra') { @('barra') } else { @('d-137', 'barra') }
+foreach ($m in @('d-137', 'barra')) { & $claude plugin uninstall ($m + '@d-137') --scope user --keep-data 2>&1 | Out-Null }
 & $claude plugin marketplace remove d-137 2>&1 | Out-Null
 & $claude plugin marketplace add $carpeta --scope user
-& $claude plugin install d-137@d-137 --scope user
+foreach ($m in $mods) { & $claude plugin install ($m + '@d-137') --scope user }
 Write-Host ''
 Write-Host 'Listo. En cada sesión de Claude Code abierta, escribe /reload-plugins.'
