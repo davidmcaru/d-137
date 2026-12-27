@@ -20,6 +20,17 @@ const NOMBRES: Record<string, string> = {
   Ciclope: 'Cíclope', Toxico: 'Tóxico', MiniDoc: 'Mini Doc',
 }
 export const nombreTag = (tag: string | undefined) => (tag ? NOMBRES[tag] ?? tag : '')
+// La sesión maestra (desde la 1.7.0): de las abiertas, la última en la que se llamó a Doc. En los paneles va con la cara y el
+// nombre de Doc; en el disco sigue con su personaje de siempre (`suyo`), que recupera si se llama a Doc en otra
+export const maestraDe = (fs: (Ficha | null)[]): Ficha | null =>
+  fs.reduce<Ficha | null>((m, f) => (f?.doc && f.doc > (m?.doc ?? 0) ? f : m), null)
+export const comoDoc = (f: Ficha, m: Ficha | null): Ficha => (m?.id === f.id && f.tag && f.tag !== 'Doc' ? { ...f, tag: 'Doc', suyo: f.tag } : f)
+export const esDoc = (f: Ficha) => f.tag === 'Doc'
+// El orden de las sesiones en los paneles: Doc, la primera, y las demás por su personaje
+export const porPersonaje = (x: Ficha, y: Ficha) => Number(esDoc(y)) - Number(esDoc(x)) || x.tag.localeCompare(y.tag)
+// El personaje con su rótulo («Xenomarty Web»); si son lo mismo (una sesión que se llama «Doc»), una vez
+export const conRotulo = (f: Ficha, rotulo = f.rotulo, sep = ' ') =>
+  (f.rotulo.toLowerCase() === nombreTag(f.tag).toLowerCase() ? nombreTag(f.tag) : `${nombreTag(f.tag)}${sep}${rotulo}`)
 const MUERTA = 20000
 const OLVIDA = 10 * 60 * 1000
 export const NO_FICHAS = ['doc.json', 'cuota.json']
@@ -457,7 +468,7 @@ export function restoDe(f: Ficha): string {
 // Cómo se nombra una sesión al copiarla: el personaje con su rótulo y el resto del nombre; con el nombre entero de
 // rótulo, el personaje y el nombre, sin repetirlo
 export const nombreCompleto = (f: Ficha) =>
-  (porNombre() ? [`${nombreTag(f.tag)} ${f.rotulo}`, restoDe(f)] : [nombreTag(f.tag), f.nombre || f.rotulo]).filter(Boolean).join(' · ')
+  (porNombre() ? [conRotulo(f), restoDe(f)] : [nombreTag(f.tag), f.nombre || f.rotulo]).filter(Boolean).join(' · ')
 
 // La sesión a la que espera una bloqueada: por su id; las fichas de antes del 5-nov, por su personaje, que entonces no se
 // repetía entre las abiertas

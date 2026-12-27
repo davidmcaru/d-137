@@ -36,8 +36,13 @@ export const PISTOLA: Dibujo = {
 
 // Trabajador del color de un tipo de lo que corre (agentes, servidores, comandos)
 export const genioDe = (color: string) => quieto({ filas: GENIO.filas, pal: { ...GENIO.pal, b: color } }, `mk:${color}`)
+// Doc en pequeño, a la medida de los demás (16 × 16), para la sesión maestra (desde la 1.7.0): el de 12 × 18, sin dos de sus filas
+const DOC16: Sprite = {
+  tag: 'Doc', nombre: 'Doc', camiseta: DOC.pal.m ?? '', pal: DOC.pal,
+  filas: DOC.filas.filter((_, i) => i !== 13 && i !== 16).map(f => `..${f}..`),
+}
 export const spriteDe = (tag?: string): Sprite =>
-  MARTYS.find(m => m.tag === tag) ?? RESERVA.find(m => m.tag === tag) ?? (MARTYS[0] as Sprite)
+  tag === 'Doc' ? DOC16 : MARTYS.find(m => m.tag === tag) ?? RESERVA.find(m => m.tag === tag) ?? (MARTYS[0] as Sprite)
 
 // Los píxeles juntados por tramos de una fila, en un trazado por color (cada tramo, un rectángulo de un píxel de alto),
 // para que el SVG pese poco: con un <rect> por tramo, el selector de personaje (los 25 dibujos de ficha) pesaba
@@ -150,7 +155,10 @@ function figura(d: Dibujo, clave: string, est?: keyof typeof DE_ESTADO): Figura 
   })
   return { svg, w, h: h + 1 }
 }
+// (la maestra, con las caras de Doc: con la petaca si está parada)
+const CARA_MAESTRA = { trabaja: 'normal', espera: 'espera', bloqueada: 'bloqueo', parada: 'paradas' } as const
 export function fichaDe(tag: string | undefined, est: keyof typeof DE_ESTADO): Figura {
+  if (tag === 'Doc') return docDe(CARA_MAESTRA[est])
   const d = FICHAS[`${tag}:${DE_ESTADO[est]}`]
   if (d) return figura(d, `${tag}:${est}`, est)
   return { svg: martyVivo(tag, est), w: 19, h: 20, propia: true }
@@ -218,6 +226,7 @@ const CABEZAS: Record<string, { filas: number } & Corte> = {
   Pepinillo: { filas: 20 },
 }
 export function cabezaDe(tag: string | undefined): Figura {
+  if (tag === 'Doc') return cabeza('doc:normal', 24)
   const c = CABEZAS[tag ?? ''] ?? { filas: 22 }
   // y, si no se sabe quién es, la del Marty
   return FICHAS[`${tag}:normal`] ? cabeza(`${tag}:normal`, c.filas, c) : cabeza('M-01:normal', 22)
@@ -257,7 +266,7 @@ const LETRA: Record<string, string> = {
   '.': '..... ..... ..... ..... ..... .##.. .##..', '?': '.###. #...# ....# ...#. ..#.. ..... ..#..',
   '!': '..#.. ..#.. ..#.. ..#.. ..#.. ..... ..#..', ':': '..... .##.. .##.. ..... .##.. .##.. .....',
   '/': '....# ....# ...#. ..#.. .#... #.... #....', '%': '##..# ##..# ...#. ..#.. .#... #..## #..##',
-  '_': '..... ..... ..... ..... ..... ..... #####',
+  '_': '..... ..... ..... ..... ..... ..... #####', '…': '..... ..... ..... ..... ..... ..... #.#.#',
 }
 const sinTilde = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase()
 export function pixelado(texto: string, color: string, escala = 2): { svg: string; w: number; h: number } {
@@ -335,6 +344,8 @@ export const icono = (nombre: Icono, color: string) => guardado(`i:${nombre}:${c
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="none" stroke="${color}" stroke-width="2" ` +
   `stroke-linecap="round" stroke-linejoin="round">${ICONOS[nombre] ?? ''}</g></svg>`)
 
+// La cara de Doc, de 12 × 10, para el botón que lo llama
+export const CARA_DOC = `<g shape-rendering="crispEdges">${rects(DOC.filas.slice(0, 10), DOC.pal)}</g>`
 // Una insignia redonda con su número (la de las Martys de la fila de Decisión y la de los avisos)
 export const insignia = (n: number, color: string) => guardado(`n:${n}:${color}`, () =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.5" fill="${color}"/>` +

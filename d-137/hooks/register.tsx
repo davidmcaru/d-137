@@ -5,21 +5,25 @@
 // del mensaje es otro mod de este repo, `barra`. Dos frenos: antes de escribir un archivo que otra sesión está tocando en su
 // turno, esta espera y aquella se entera; y antes de un restore, checkout o stash que se llevaría cambios sin commit de
 // otra sesión, avisa (los dos, o solo el de git, o ninguno, según lo elegido al instalar: ajustes.ts). Claude le pasa
-// su paso y sus decisiones con la herramienta «progreso», y una instrucción del mod se lo recuerda en cada sesión
+// su paso y sus decisiones con la herramienta «progreso», y una instrucción del mod se lo recuerda en cada sesión. Y la sesión
+// en la que se llama a Doc (skills/doc), la maestra, comprueba los cierres de las demás (cierres.ts, rastro.ts, comprueba.ts)
 import { atom, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type {
-  Asignado, Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, HechosSesion, Historico, Mandada, OtraCuenta, Paso, Pestana, Registro, Reparto,
-  Tarea, TotalesHistorico,
+  Asignado, CierreGuardado, Cuota, CuotaGlobal, Decision, Entrega, Estado, Ficha, HechosSesion, Historico, Mandada, OtraCuenta, Paso, Pestana,
+  Registro, Reparto, Tarea, TotalesHistorico, Veredicto,
 } from '../types'
 import { AJUSTES, leeAjustes } from './ajustes'
 import { apunta, deEstaCuenta, llevaLaCuota, mejorLectura, puntosPorDolar, siguienteBarra, ventanaSemana } from './calculos'
 import type { Acciones, Datos } from './comun'
 import { decisionesDe, DESPLEGADOS, letra, sinToque, TOQUES, vistaPasos } from './comun'
+import { SKILLS } from './atajos'
+import { avisoDoc, enFicha, guardaCierre, guardaVeredicto, leeCierre, leeVeredicto, listaDe, losCierres, pideArreglo, quienDe, resultado, veredictoDe } from './cierres'
+import { comprueba } from './comprueba'
 import {
-  apuntaCuenta, carpeta, casa, datosSesion, diaDe, enlaceDe, guarda, guardaGlobal, guardaHechos, guardaHistorico,
-  guardaRegistro, idsEscritorio, leeGlobal, leeHechos, leeHistoricos, leeOtraCuenta, leeRegistros, leeTodas, migra, nombreDe, nombreTag,
+  apuntaCuenta, carpeta, casa, comoDoc, conRotulo, datosSesion, diaDe, enlaceDe, guarda, guardaGlobal, guardaHechos, guardaHistorico,
+  guardaRegistro, idsEscritorio, leeGlobal, leeHechos, leeHistoricos, leeOtraCuenta, leeRegistros, leeTodas, maestraDe, migra, nombreDe, nombreTag,
   norm, repoDe, rotuloDe, TAGS,
 } from './fichas'
 import { delPeriodo, desplaza, guardaEntregado, juntaEntregas, leeEntregado } from './entregado'
@@ -30,6 +34,7 @@ import {
   guardaAsignado, idsEnDiscoGuardados, leeAsignado, leeAsignados, menosUsado, migraReparto, repartoDe, sesionesDeLaApp,
 } from './reparto'
 import { panel } from './panel'
+import { rastroDe } from './rastro'
 import { siguienteVista } from './semana'
 import { analiza, anterioresDe, entregaDe, resumenDe, RUN, tocados } from './sesion'
 import type { Analisis } from './sesion'
@@ -37,9 +42,15 @@ import { sesionesEnDisco, tokensDe, transcripcionesDe } from './tokens'
 import type { Transcripcion } from './tokens'
 
 const PANE = 'd-137'
-const HERRAMIENTA = 'mcp__d-137__progreso'
+const SUYAS = 'mcp__d-137__'
+const HERRAMIENTA = `${SUYAS}progreso`
+// Desde la 1.7.0: con la que una sesión le deja su cierre a Doc, y con la que Doc los mira
+const HERRAMIENTA_CIERRE = `${SUYAS}cierre`
+const HERRAMIENTA_COMPRUEBA = `${SUYAS}comprueba`
 const EDITAN = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit']
 const ORDENES = ['Bash', 'PowerShell']
+// Lo que cambia cosas: si la sesión lo usa después de dejar su cierre, el cierre ya no vale
+const CAMBIAN = [...EDITAN, ...ORDENES, 'Agent', 'Task', 'Workflow']
 const LATIDO = 3000
 const RETIENE = 10 * 60 * 1000
 const DIAS = ['dom.', 'lun.', 'mar.', 'mié.', 'jue.', 'vie.', 'sáb.']
@@ -56,6 +67,8 @@ const RESPUESTA = 'Respuesta desde el panel D-137'
 // contesta si no ha podido
 const PARA = 'D-137 · para '
 const NO_PARA = 'D-137 · no se pudo parar '
+// Lo que manda «Pasárselo» a la sesión de un cierre con fallos (desde la 1.7.0)
+const FALLOS = 'D-137 · fallos del cierre: '
 
 const ficha = atom({ plugin: 'd-137', key: 'ficha' } as const, null as Ficha | null)
 const otras = atom({ plugin: 'd-137', key: 'otras' } as const, [] as Ficha[])
@@ -152,6 +165,34 @@ const ESQUEMA = {
     },
   },
 }
+const DESCRIPCION_CIERRE =
+  'Le deja a Doc, la sesión maestra del panel «D-137», el resumen con el que se cierra esta sesión (resumen: entero y tal cual, ' +
+  'desde la línea CIERRE), para que compruebe que es verdad. Es lo último de la skill d-137:cierre: lo que cambies después lo deja sin valor.'
+const ESQUEMA_CIERRE = {
+  type: 'object',
+  properties: { resumen: { type: 'string', description: 'El resumen del cierre, entero: desde la línea CIERRE hasta el final de «Queda»' } },
+  required: ['resumen'],
+}
+const DESCRIPCION_COMPRUEBA =
+  'Solo para Doc, la sesión maestra del panel «D-137»: vuelve a mirar el cierre que ha dejado una sesión (sesion: su nombre), en ' +
+  'el disco, en git y con lo que esa sesión hizo. Con aclarado se quita un fallo que el cierre sí explica, con otras palabras; con ' +
+  'falta se añade lo que el cierre no dice y debería. Con resumen, en vez de sesion, mira uno pegado a mano: solo lo que está en el disco.'
+const ESQUEMA_COMPRUEBA = {
+  type: 'object',
+  properties: {
+    sesion: { type: 'string', description: 'El nombre de la sesión que dejó el cierre' },
+    resumen: { type: 'string', description: 'Un cierre pegado a mano, entero, si la sesión no lo dejó con el mod' },
+    aclarado: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { fallo: { type: 'integer', description: 'Su número en la lista' }, por: { type: 'string', description: 'Dónde lo explica el cierre, en una línea' } },
+        required: ['fallo', 'por'],
+      },
+    },
+    falta: { type: 'array', items: { type: 'string' }, description: 'Lo que echas en falta, una línea por cosa' },
+  },
+}
 // Lo que el mod añade a las instrucciones de cada sesión (23-oct: «que Claude rellene el panel solo»)
 const INSTRUCCION =
   'Panel «D-137»: la persona ve junto al chat en qué estás y lo que le toca decidir, también desde sus otras sesiones. ' +
@@ -195,6 +236,7 @@ const MCP: Record<string, string> = {
   show_pane: 'Enseñarte un panel', navigate: 'Abrir una página', computer: 'Usar el navegador', find: 'Buscar en la página',
   read_page: 'Leer la página', get_page_text: 'Leer la página', javascript_tool: 'Probar algo en la página',
   browser_batch: 'Usar el navegador', preview_start: 'Abrir la vista previa', progreso: 'Poner al día el panel',
+  cierre: 'Dejarle el cierre a Doc', comprueba: 'Comprobar un cierre',
 }
 const conEspacios = (s: string) => {
   const t = s.replace(/[_-]+/g, ' ').trim()
@@ -338,8 +380,9 @@ function asigna($: any, id: string, intento = 0, tarde = false) {
     if (!s.hostSessionId && ((tarde && enApp) || /\/\.claude\/spares\//.test(`${norm(String(await $.session.cwd()))}/`))) return
     const clave = s.hostSessionId ?? id
     claveSesion = clave
-    // lo entregado de esta sesión, guardado por su clave
+    // lo entregado de esta sesión, guardado por su clave, y el cierre que dejó, si aún vale
     void cargaEntregado($)
+    void recuperaCierre($)
     let a: Asignado | null = await leeAsignado($, clave)
     // uno que ya no se reparte (como el de dos cabezas), otro: con él, la sesión no saldría en los paneles
     if (!a || !TAGS.includes(a.tag)) {
@@ -368,17 +411,30 @@ async function alDiaReparto($: any, clave = claveSesion): Promise<Reparto> {
   await update($, reparto, () => r)
   return r
 }
+// Un mensaje a otra sesión. Si no le llega (ya no está, o no lo acepta), falla: hasta la 1.7.0, el panel decía «Mandado» igual
+async function escribeA($: any, id: string, text: string) {
+  const r = await $.session.send({ to: { sessionId: id }, text })
+  if (r?.isDelivered === false) throw new Error(String(r.reason ?? 'no le ha llegado'))
+}
 function avisa($: any, texto: string) {
   Promise.resolve()
     .then(() => $.ui.toast(texto))
     .catch(() => undefined)
 }
+// Las fichas del disco como se ven en los paneles: la maestra, con la cara y el nombre de Doc
+async function comoSeVen($: any): Promise<Ficha[]> {
+  const todas = await leeTodas($)
+  const m = maestraDe(todas)
+  return todas.map(f => comoDoc(f, m))
+}
 async function refresca($: any) {
   const todas = await leeTodas($)
   const yo = await read($, ficha)
+  const m = maestraDe([yo, ...todas.filter(x => x.id !== yo?.id)])
   // sin personaje todavía (la que aún no sabe su código, un proceso de reserva de la app), no sale
   const resto = todas.filter(x => x.id !== yo?.id && TAGS.includes(x.tag))
     .map(x => (x.enlace || !ESCRITORIO.has(x.id) ? x : { ...x, enlace: enlaceDeFicha(x) }))
+    .map(x => comoDoc(x, m))
   await update($, otras, () => resto)
   if (antes) {
     for (const f of resto) {
@@ -663,6 +719,8 @@ async function alDiaSesion($: any, ya = false) {
     const tk = tokensDe(l.suyos)
     const an = analiza(l.textos)
     analisis = an
+    // si en ella se llamó a Doc, también antes de recargar el mod o de volver a abrirla
+    if (an.doc && ((await read($, ficha))?.doc ?? 0) < an.doc) await cambiaFicha($, f => ({ ...f, doc: Math.max(f.doc ?? 0, an.doc ?? 0) }))
     // lo entregado de toda la sesión, también lo de antes de reiniciar la app (28-nov)
     if (an.entregas.length) {
       await update($, entregas, x => juntaEntregas(an.entregas, x))
@@ -897,12 +955,15 @@ const cuerpoDe = (texto: string) =>
 // aquella se entera; si no, el archivo queda apuntado en la ficha mientras dure el turno, y entre los tocados. Sin el
 // freno de archivos (lo elegido al instalar, ajustes.ts), se apunta igual y no espera: el panel sigue diciendo quién
 // toca lo mismo
+// (si el aviso a la otra no llega, se vuelve a intentar la vez siguiente, y no se dice que se la ha avisado)
+let sinAvisar = ''
 async function frena($: any, x: { file_path?: string; notebook_path?: string }): Promise<{ deny: string } | null> {
   const ruta = norm(String(x.file_path ?? x.notebook_path ?? ''))
   const r = await read($, ficha)
   if (!ruta || !r) return null
   const ahora = await $.clock.now()
-  const todas = await leeTodas($)
+  const todas = await comoSeVen($)
+  const mio = todas.find(o => o.id === r.id) ?? r
   const otro = todas.find(
     o => o.id !== r.id && o.estado === 'trabajando' && o.archivos.some(a => a.ruta === ruta && ahora - a.desde < RETIENE),
   )
@@ -916,22 +977,25 @@ async function frena($: any, x: { file_path?: string; notebook_path?: string }):
     }))
     return null
   }
-  if (!r.espera || norm(r.espera.ruta) !== ruta) {
+  const nueva = !r.espera || norm(r.espera.ruta) !== ruta
+  if (nueva) {
     const original = String(x.file_path ?? x.notebook_path ?? ruta)
     await cambiaFicha($, y => ({ ...y, espera: { ruta: original, de: otro.tag, deId: otro.id, desde: ahora } }))
     await refresca($)
+  }
+  if (nueva || sinAvisar === ruta) {
     try {
-      await $.session.send({
-        to: { sessionId: otro.id },
-        text: `D-137: ${nombreTag(r.tag)} (${r.rotulo}) quiere escribir en ${nombre}, que estás tocando tú (${nombreTag(otro.tag)}). Cuando acabes con él, díselo.`,
-      })
+      await escribeA($, otro.id,
+        `D-137: ${nombreTag(mio.tag)} (${r.rotulo}) quiere escribir en ${nombre}, que estás tocando tú (${nombreTag(otro.tag)}). Cuando acabes con él, díselo.`)
+      sinAvisar = ''
     } catch {
-      // si no llega el aviso, el panel ya lo cuenta
+      // el panel ya lo cuenta
+      sinAvisar = ruta
     }
   }
 
   return {
-    deny: `D-137: ${nombreTag(otro.tag)} (${otro.rotulo}) está escribiendo en ${nombre} ahora mismo. Espera a que termine (ya le he avisado de que esperas) y vuelve a intentarlo después.`,
+    deny: `D-137: ${nombreTag(otro.tag)} (${otro.rotulo}) está escribiendo en ${nombre} ahora mismo. Espera a que termine (${sinAvisar === ruta ? 'no he podido avisarle de que esperas' : 'ya le he avisado de que esperas'}) y vuelve a intentarlo después.`,
   }
 }
 // El freno de git: un restore, checkout, switch, stash, clean o reset --hard en un repo donde otra sesión tiene cambios
@@ -958,7 +1022,7 @@ async function frenoGit($: any, orden: string): Promise<{ deny: string } | null>
     return null
   }
   const yo = await read($, ficha)
-  const ajenos = (await leeTodas($))
+  const ajenos = (await comoSeVen($))
     .filter(f => f.id !== yo?.id)
     .map(f => ({ f, suyos: (f.tocados ?? []).filter(t => cambios.has(t)) }))
     .filter(x => x.suyos.length)
@@ -1092,6 +1156,126 @@ async function cargaEntregado($: any) {
   }
   await guardaEntregas($)
 }
+// ---- El cierre de esta sesión, para Doc (desde la 1.7.0; cierres.ts) ----
+// El que ha dejado y aún no lleva su rastro: se le pone en cuanto acaba su turno, para que cuente todo lo que hizo en él
+let cierrePendiente: CierreGuardado | null = null
+let acabandoCierre = false
+async function dejaCierre($: any, resumen: string): Promise<void> {
+  const yo = await read($, ficha)
+  if (!yo) return
+  const dejado = await $.clock.now()
+  const c: CierreGuardado = {
+    clave: claveSesion ?? yo.id, id: yo.id, tag: yo.tag, nombre: yo.nombre, rotulo: yo.rotulo, dejado, cwd: String(await $.session.cwd()), resumen, rastro: null,
+  }
+  await guardaCierre($, c)
+  cierrePendiente = c
+  await cambiaFicha($, f => ({ ...f, cierre: { estado: 'dejado', dejado, cuando: dejado, archivos: 0, commits: 0, fallos: [] } }))
+}
+// (lo llama el latido: unos segundos después de acabar el turno, con la conversación ya entera en el disco)
+async function acabaCierre($: any) {
+  const c = cierrePendiente
+  if (!c || acabandoCierre || (await read($, estado)) === 'trabajando') return
+  acabandoCierre = true
+  try {
+    await alDiaSesion($, true)
+    const pasosSin = vistaPasos(await read($, plan), await read($, pasos), false).filter(p => p.estado !== 'hecho').map(p => p.texto)
+    const rastro = analisis ? await rastroDe($, analisis, {
+      cwd: c.cwd, casa: await casa($), ahora: await $.clock.now(), marcha: await read($, marcha), pasos: pasosSin, otras: await read($, otras),
+    }) : null
+    // si mientras tanto ha seguido trabajando, ya no vale
+    if (cierrePendiente !== c) return
+    cierrePendiente = null
+    await guardaCierre($, { ...c, rastro, listo: true })
+  } finally {
+    acabandoCierre = false
+  }
+}
+// La sesión ha seguido trabajando después de dejarlo: ni el cierre ni lo que viera Doc valen ya
+async function caducaCierre($: any) {
+  const yo = await read($, ficha)
+  if (!yo?.cierre) return
+  cierrePendiente = null
+  await cambiaFicha($, ({ cierre: _cierre, ...f }) => f)
+  const c = await leeCierre($, claveSesion ?? yo.id)
+  if (c && !c.viejo) await guardaCierre($, { ...c, viejo: true })
+}
+// Al volver a abrir la sesión, con otro id: el que dejó, si no trabajó después
+async function recuperaCierre($: any) {
+  if (!claveSesion || (await read($, ficha))?.cierre) return
+  const c = await leeCierre($, claveSesion)
+  if (!c || c.viejo || !c.listo) return
+  await cambiaFicha($, f => (f.cierre ? f : { ...f, cierre: { estado: 'dejado', dejado: c.dejado, cuando: c.dejado, archivos: 0, commits: 0, fallos: [] } }))
+}
+// Lo que haya visto Doc en él, a la ficha: de ahí lo leen los paneles de todas
+async function miraVeredicto($: any) {
+  const yo = await read($, ficha)
+  if (!yo?.cierre) return
+  const v = await leeVeredicto($, claveSesion ?? yo.id)
+  if (!v || v.de !== yo.cierre.dejado) return
+  const nuevo = enFicha(v)
+  if (JSON.stringify(nuevo) !== JSON.stringify(yo.cierre)) await cambiaFicha($, f => (f.cierre?.dejado === v.de ? { ...f, cierre: nuevo } : f))
+}
+// ---- Doc: comprueba los cierres que le dejan ----
+async function miraCierre($: any, c: CierreGuardado, antes: Veredicto | null): Promise<Veredicto> {
+  const ahora = await $.clock.now()
+  // lo que sigue en marcha, lo de ahora mismo si la sesión sigue abierta: puede haberlo parado después
+  const viva = (await leeTodas($)).find(f => f.id === c.id)
+  const m = await comprueba($, { resumen: c.resumen, cwd: c.cwd, casa: await casa($), ahora, rastro: c.rastro, ...(viva ? { marcha: viva.marcha ?? [] } : {}) })
+  const v = veredictoDe(c, m, ahora, antes)
+  await guardaVeredicto($, v)
+  return v
+}
+const soyDoc = async ($: any) => {
+  const yo = await read($, ficha)
+  return !!yo?.doc && maestraDe([yo, ...(await read($, otras))])?.id === yo.id
+}
+// En su latido: los que han llegado, al momento, y lo que ha visto, a los paneles; y, cuando no está trabajando, se le pasan a
+// Claude, todos en un mensaje
+let atendiendo = false
+async function atiendeCierres($: any) {
+  if (atendiendo || !(await soyDoc($))) return
+  atendiendo = true
+  try {
+    const porDecir: { c: CierreGuardado; v: Veredicto }[] = []
+    for (const { c, v } of await losCierres($, await $.clock.now())) {
+      const x = v ?? (await miraCierre($, c, null))
+      if (!x.dicho) porDecir.push({ c, v: x })
+    }
+    if (!porDecir.length || (await read($, estado)) === 'trabajando') return
+    for (const { v } of porDecir) await guardaVeredicto($, { ...v, dicho: true })
+    void Promise.resolve($.prompt.submit({ text: avisoDoc(porDecir) }))
+      .catch(() => avisa($, `Hay ${porDecir.length === 1 ? 'un cierre comprobado' : 'cierres comprobados'}: míralo en Todas.`))
+  } finally {
+    atendiendo = false
+  }
+}
+// La herramienta de Doc: volver a mirar uno, quitarle un fallo que sí explica o añadirle lo que falta
+async function docMira($: any, x: Record<string, unknown>): Promise<string> {
+  const sesion = typeof x.sesion === 'string' ? x.sesion.trim() : ''
+  const pegado = typeof x.resumen === 'string' ? x.resumen.trim() : ''
+  const ahora = await $.clock.now()
+  if (!sesion) {
+    if (!pegado) return 'Falta `sesion`, el nombre de la que dejó el cierre, o `resumen`, un cierre pegado a mano.'
+    return resultado('Ese cierre', await comprueba($, { resumen: pegado, cwd: String(await $.session.cwd()), casa: await casa($), ahora, rastro: null }), false)
+  }
+  const liso = (s: string) => s.normalize('NFD').replace(/[^\p{L}\p{N}]/gu, '').toLowerCase()
+  const cierres = await losCierres($, ahora, true)
+  const suyo = [...cierres].reverse().find(({ c }) => [c.nombre, c.rotulo, c.clave, c.id].some(n => n && liso(n) === liso(sesion)))
+    ?? [...cierres].reverse().find(({ c }) => !!liso(sesion) && liso(`${c.nombre} ${c.rotulo}`).includes(liso(sesion)))
+  if (!suyo) {
+    return `No hay ningún cierre de «${sesion}».${cierres.length ? ` Los que hay: ${cierres.slice(-10).map(({ c }) => `«${c.nombre || c.rotulo}»`).join(', ')}.` : ''}`
+  }
+  const { c, v } = suyo
+  const antes: Veredicto = v ?? { clave: c.clave, de: c.dejado, cuando: ahora, archivos: 0, commits: 0, fallos: [], aclarados: [], puestos: [], mira: [] }
+  const quita = (Array.isArray(x.aclarado) ? x.aclarado : []) as { fallo?: unknown; por?: unknown }[]
+  const aclarados = quita.flatMap(a => {
+    const fallo = antes.fallos[Number(a?.fallo) - 1]
+    return fallo && typeof a.por === 'string' && a.por.trim() ? [{ fallo, por: a.por.trim().slice(0, 200) }] : []
+  })
+  const falta = (Array.isArray(x.falta) ? x.falta : []).map(f => String(f).trim().slice(0, 200)).filter(Boolean)
+  const nuevo = await miraCierre($, c, { ...antes, aclarados: [...antes.aclarados, ...aclarados], puestos: [...new Set([...antes.puestos, ...falta])], dicho: true })
+  return resultado(quienDe(c), nuevo, true)
+}
 // Los pasos que publica la ficha: los hechos y el total, del plan (o de los hitos sueltos)
 async function publicaPasos($: any) {
   const l = vistaPasos(await read($, plan), await read($, pasos), (await read($, estado)) === 'trabajando')
@@ -1210,7 +1394,7 @@ function acciones($: any): Acciones {
       if (f.id === yo?.id) {
         await $.prompt.submit({ text: `${RESPUESTA}: ${texto}`, asUser: true })
         await quitaDecisiones($)
-      } else await $.session.send({ to: { sessionId: f.id }, text: `${MARCA}${texto}` })
+      } else await escribeA($, f.id, `${MARCA}${texto}`)
     } catch {
       avisa($, `No se pudo mandar a ${nombreTag(f.tag)}: cópialo y pégalo allí.`)
       await copia($, texto)
@@ -1228,7 +1412,7 @@ function acciones($: any): Acciones {
     await update($, elecciones, e => Object.fromEntries(Object.entries(e).filter(([k]) => !k.startsWith(`${f.id}#`))))
     await update($, tocaSel, () => null)
     await update($, tocaPaso, () => 0)
-    await update($, aviso, () => `Mandado a ${nombreTag(f.tag)} ${f.rotulo}: «${texto}»`)
+    await update($, aviso, () => `Mandado a ${conRotulo(f)}: «${texto}»`)
   }
   return {
     ui: (k, v) => pon(k, v),
@@ -1256,7 +1440,8 @@ function acciones($: any): Acciones {
         await guardaAsignado($, { ...a, tag, desde: a.tag === tag ? a.desde : ahora, elegido: ahora, ...(yo.nombre ? { nombre: yo.nombre } : {}) })
         await update($, abiertos, ab => ({ ...ab, selector: false }))
         await cambiaFicha($, f => ({ ...f, tag }))
-        await update($, aviso, () => `Esta sesión es ahora ${nombreTag(tag)}.`)
+        const doc = await soyDoc($)
+        await update($, aviso, () => (doc ? `Cuando esta sesión deje de ser Doc, será ${nombreTag(tag)}.` : `Esta sesión es ahora ${nombreTag(tag)}.`))
         await alDiaReparto($)
       })()
     },
@@ -1287,10 +1472,25 @@ function acciones($: any): Acciones {
     avisa: (f, texto) => {
       void (async () => {
         try {
-          await $.session.send({ to: { sessionId: f.id }, text: texto })
-          await update($, aviso, () => `Avisado ${nombreTag(f.tag)} ${f.rotulo}.`)
+          await escribeA($, f.id, texto)
+          await update($, aviso, () => `Avisado ${conRotulo(f)}.`)
         } catch {
           avisa($, `No se pudo avisar a ${nombreTag(f.tag)}.`)
+        }
+      })()
+    },
+    // «Pasárselo»: lo que no cuadra de su cierre, a la sesión que lo dejó, como mensaje de la persona, que es quien lo pulsa
+    pasaCierre: f => {
+      void (async () => {
+        const lista = f.cierre ? listaDe(f.cierre) : ''
+        if (!lista) return
+        try {
+          if (f.id === (await read($, ficha))?.id) await $.prompt.submit({ text: pideArreglo(lista), asUser: true })
+          else await escribeA($, f.id, `${FALLOS}${lista}`)
+          await update($, aviso, () => `Pasado a ${conRotulo(f)}: cuando lo arregle, volverá a dejar su cierre.`)
+        } catch {
+          avisa($, `No le ha llegado a ${nombreTag(f.tag)}: cópialo y pégalo allí.`)
+          await copia($, pideArreglo(lista))
         }
       })()
     },
@@ -1338,9 +1538,9 @@ function acciones($: any): Acciones {
           return
         }
         try {
-          const r = await $.mcp.call('ccd_session_mgmt', 'archive_session', { session_id: id, reason: `D-137: ${nombreTag(f.tag)} ${f.rotulo}, parada sin tarea` })
+          const r = await $.mcp.call('ccd_session_mgmt', 'archive_session', { session_id: id, reason: `D-137: ${conRotulo(f)}, parada sin tarea` })
           const texto = ((r?.content ?? []) as { type: string; text?: string }[]).map(c => c.text ?? '').join(' ').trim()
-          await update($, aviso, () => (r?.isError ? `No se pudo cerrar ${nombreTag(f.tag)}: ${texto}` : `${nombreTag(f.tag)} ${f.rotulo}, archivada (se recupera desde «Archivadas»).`))
+          await update($, aviso, () => (r?.isError ? `No se pudo cerrar ${nombreTag(f.tag)}: ${texto}` : `${conRotulo(f)}, archivada (se recupera desde «Archivadas»).`))
         } catch (err) {
           await update($, aviso, () => `No se pudo cerrar ${nombreTag(f.tag)} desde aquí: ciérrala en la app. (${String(err).slice(0, 80)})`)
         }
@@ -1395,8 +1595,8 @@ function acciones($: any): Acciones {
         await update($, confirma, () => '')
         if (f) {
           try {
-            await $.session.send({ to: { sessionId: f.id }, text: `${PARA}${t.id} ${await $.session.id()}` })
-            await update($, aviso, () => `Pedido a ${nombreTag(f.tag)} ${f.rotulo} que pare «${t.que}».`)
+            await escribeA($, f.id, `${PARA}${t.id} ${await $.session.id()}`)
+            await update($, aviso, () => `Pedido a ${conRotulo(f)} que pare «${t.que}».`)
           } catch {
             await update($, aviso, () => `No se pudo avisar a ${nombreTag(f.tag)}: para «${t.que}» desde su sesión.`)
           }
@@ -1429,7 +1629,7 @@ async function datos($: any, cols: number, surface = 'desktop'): Promise<Datos> 
     periodo: pr, diaPeriodo: dp, entregadoPeriodo: ep, entregadoDesde: ed, semanaMedia: sm, semanaCifras: sc, semanaVista: sv, barraPortales: bp, horaSel: hs, textos: TEXTOS,
   }
   return {
-    ahora: await $.clock.now(), cols, surface, yo, otras: resto, est, pasos: lista, t0, t1, hecho: loHecho, entregas: dado,
+    ahora: await $.clock.now(), cols, surface, yo: yo && comoDoc(yo, maestraDe([yo, ...resto])), otras: resto, est, pasos: lista, t0, t1, hecho: loHecho, entregas: dado,
     marcha: tareas, cuota: cu, global: glo, otraCuenta: oc, registros: regs, historico: his, historicoSemana: hisS,
     historicoTodo: hisT, reparto: rep, plan: pl, aviso: msg, ui,
     claves: cla, hechos: hg,
@@ -1538,6 +1738,7 @@ async function reabre($: any) {
   miHistorico = null
   hito = false
   avisadas = new Set()
+  cierrePendiente = null
   await update($, pasos, () => [])
   await update($, plan, () => [])
   await update($, toca, () => [])
@@ -1554,6 +1755,8 @@ export const register: Register = (on, opciones) => {
     await migra($)
     await arranca($)
     await $.tool.register({ name: 'progreso', description: DESCRIPCION, inputSchema: ESQUEMA })
+    await $.tool.register({ name: 'cierre', description: DESCRIPCION_CIERRE, inputSchema: ESQUEMA_CIERRE })
+    await $.tool.register({ name: 'comprueba', description: DESCRIPCION_COMPRUEBA, inputSchema: ESQUEMA_COMPRUEBA })
     await $.command.register({ name: 'marty', description: 'Abre el panel «D-137», en esta sesión' })
     await $.command.register({ name: 'd-137', description: 'Abre el panel «D-137», en todas las sesiones' })
     await $.command.register({
@@ -1580,7 +1783,10 @@ export const register: Register = (on, opciones) => {
         // el código que llega tarde (una sesión de reserva que la app pone a trabajar): se mira una vez por latido
         if (!claveSesion && ya - arranque > SIN_CLAVE_TRAS) asigna($, idSesion, INTENTOS_CLAVE, true)
         if (latidos % 2 === 0) await alDiaMarcha($)
+        await miraVeredicto($)
         await refresca($)
+        void acabaCierre($).catch(() => undefined)
+        void atiendeCierres($).catch(() => undefined)
         if (latidos % 10 === 0) {
           await alDia($)
           await alDiaCuota($)
@@ -1606,6 +1812,15 @@ export const register: Register = (on, opciones) => {
       $.ui.invalidate('ui.render')
     })
 
+    return next(e)
+  })
+
+  // Al llamar a Doc (su skill, escrita o cargada por Claude), esta sesión es la maestra en todos los paneles; la de antes, si
+  // la había, recupera su personaje
+  on('skill.prompt', { skill: SKILLS.doc.nombre }, async ($, e, next) => {
+    const ahora = await $.clock.now()
+    await cambiaFicha($, f => ({ ...f, doc: ahora }))
+    await refresca($)
     return next(e)
   })
 
@@ -1779,6 +1994,14 @@ export const register: Register = (on, opciones) => {
       avisa($, cuerpo.replace('D-137 · n', 'N'))
       return { consumed: 'D-137: la otra sesión no ha podido parar lo que se le pidió' }
     }
+    // «Pasárselo» en el panel de otra sesión: los fallos del cierre que dejó esta, como mensaje de la persona
+    if (e.agentId === undefined && o.kind === 'peer' && o.plugin === 'd-137' && cuerpo.startsWith(FALLOS) && (await read($, ficha))?.cierre) {
+      const lista = cuerpo.slice(FALLOS.length).trim().slice(0, 4000)
+      if (lista) {
+        void $.prompt.submit({ text: pideArreglo(lista), asUser: true })
+        return { consumed: 'D-137: los fallos de su cierre, pasados desde el panel de otra sesión, entran como mensaje de la persona' }
+      }
+    }
     const marca = cuerpo.startsWith(MARCA) ? MARCA : ''
     if (e.agentId === undefined && o.kind === 'peer' && o.plugin === 'd-137' && marca) {
       const resp = cuerpo.slice(marca.length).trim()
@@ -1876,11 +2099,25 @@ export const register: Register = (on, opciones) => {
     return { result: 'Panel «D-137» al día.' }
   })
 
+  on('tool.call', { tool: HERRAMIENTA_CIERRE }, async ($, e) => {
+    const resumen = String((e as unknown as { resumen?: unknown }).resumen ?? '').trim()
+    if (e.agentId !== undefined) return { result: 'El cierre lo deja la propia sesión, no un subagente.' }
+    if (!resumen) return { result: 'Falta el resumen: entero, desde la línea CIERRE.' }
+    await dejaCierre($, resumen.slice(0, 60000))
+    const m = maestraDe([await read($, ficha), ...(await read($, otras))])
+    return {
+      result: `${m ? 'Se lo he dejado a Doc: lo comprueba en cuanto acabes este turno, y el panel dirá si la sesión está lista o qué falta.'
+        : 'Guardado. Ahora no hay ningún Doc abierto: lo comprobará en cuanto la persona lo llame, con su botón en Todas o con /d-137:doc.'} ` +
+        'No cambies nada más: si lo haces, este cierre deja de valer y hay que volver a dejarlo.',
+    }
+  })
+  on('tool.call', { tool: HERRAMIENTA_COMPRUEBA }, async ($, e) => ({ result: await docMira($, e as unknown as Record<string, unknown>) }))
+
   // Cada herramienta es un paso, con lo que tarda; mientras Claude no diga el suyo, la ficha enseña la última. Antes,
   // los dos frenos; después, lo que se queda en segundo plano y lo entregado
   on('tool.call', async ($, e, next) => {
     const herramienta = String(e.tool)
-    if (herramienta === HERRAMIENTA) return next(e)
+    if (herramienta.startsWith(SUYAS)) return next(e)
     const x = e as unknown as Record<string, unknown>
     if (EDITAN.includes(herramienta)) {
       const parada = await frena($, x as { file_path?: string; notebook_path?: string })
@@ -1905,6 +2142,7 @@ export const register: Register = (on, opciones) => {
     const fallo = ran.deny !== undefined || ran.isError === true
     await update($, pasos, l => l.map(p => (p.id === id ? { ...p, hasta, fallo } : p)))
     if (!hito) await publicaPasos($)
+    if (!fallo && CAMBIAN.includes(herramienta) && !ran.isReadOnly) await caducaCierre($)
     if (!fallo) {
       const salida = ran.text ?? ''
       if (ORDENES.includes(herramienta) && x.run_in_background === true) {

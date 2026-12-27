@@ -211,6 +211,7 @@ export type Acciones = {
   abreRuta: (ruta: string, comoRun?: boolean) => void
   abreCarpeta: (ruta: string) => void
   avisa: (f: Ficha, texto: string) => void
+  pasaCierre: (f: Ficha) => void
   elige: (id: string, i: number, k: number) => void
   texto: (clave: string, valor: string) => void
   manda: (f: Ficha) => void

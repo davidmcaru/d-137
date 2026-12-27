@@ -30,6 +30,40 @@ export type Entregado = { clave: string; lista: Entrega[] }
 // principal: la raíz del worktree principal, la misma para todos los worktrees del repo (sale de la carpeta .git que
 // comparten), para saber que dos sesiones trabajan en el mismo repo aunque cada una esté en su worktree (29-oct)
 export type Repo = { raiz: string; carpeta: string; rama?: string; sinCommit?: number; principal?: string }
+// El cierre que dejó una sesión, como lo enseñan los paneles (desde la 1.7.0): sin mirar todavía, bien o con fallos; cuándo lo
+// dejó y cuándo lo miró Doc, cuántos archivos y commits nombra, y lo que no cuadra
+export type Cierre = { estado: 'dejado' | 'bien' | 'mal'; dejado: number; cuando: number; archivos: number; commits: number; fallos: string[] }
+// Lo que hizo una sesión, para contrastarlo con lo que dice su cierre (rastro.ts): los archivos que cambió, con una herramienta,
+// con una orden o, en su repo, sin que se sepa con qué; lo que quitó; sus commits; lo que preguntó y no se contestó con su
+// código, con lo que se escribió después; lo que sigue en marcha, y los pasos de su plan que no acabó
+export type Rastro = {
+  cwd: string
+  tocados: { ruta: string; cuando: number; con: 'herramienta' | 'orden' | 'repo' }[]
+  // (`deGit`, si estaba en el repo: entonces no lo había creado ella)
+  quitados: { ruta: string; orden: string; deGit?: boolean }[]
+  commits: { repo: string; hash: string; titulo: string }[]
+  preguntas: { titulo: string; despues: string[] }[]
+  marcha: { que: string; orden?: string; desde: number }[]
+  pasos: string[]
+}
+// El cierre de una sesión, guardado por su clave (d-137/cierres/<clave>.json): lo escribe solo ella. Al acabar el turno en que lo
+// dejó le pone su rastro y está `listo`; `viejo`, si después ha seguido trabajando: ese ya no vale
+export type CierreGuardado = {
+  clave: string; id: string; tag: string; nombre: string; rotulo: string; dejado: number; cwd: string; resumen: string
+  rastro: Rastro | null
+  listo?: boolean
+  viejo?: boolean
+}
+// Lo que ha visto Doc en un cierre (d-137/cierres/doc/<clave>.json): lo escribe solo la sesión maestra. `de`, cuál (su
+// `dejado`); `aclarados`, los fallos que quitó, con su porqué; `puestos`, los que añadió; `mira`, lo que el código no puede
+// decidir; `dicho`, si ya se le ha pasado a Claude
+export type Veredicto = {
+  clave: string; de: number; cuando: number; archivos: number; commits: number; fallos: string[]
+  aclarados: { fallo: string; por: string }[]
+  puestos: string[]
+  mira: string[]
+  dicho?: boolean
+}
 // Lo que la sesión sabe de la cuota por su última respuesta: el % de la semana y de las 5 horas, y cuándo se renuevan
 export type Lectura = { semana?: number; horas?: number; renuevaSemana?: string; renuevaHoras?: string; cuando: number }
 // La ficha que cada sesión deja en la carpeta compartida (un .json por sesión): con ella, cada panel sabe qué hacen las
@@ -77,6 +111,12 @@ export type Ficha = {
   parar?: boolean
   // la cuenta de Claude con la que corre (fichas.ts, cuentaDe; desde el 17-dic): la cuota de cada una va aparte
   cuenta?: string
+  // cuándo se llamó a Doc en ella por última vez (desde la 1.7.0): de las abiertas, la última es la sesión maestra, y se ve con
+  // la cara de Doc (fichas.ts, comoDoc); `suyo`, el personaje que tiene debajo, solo en los paneles: en el disco, `tag` es ese
+  doc?: number
+  suyo?: string
+  // el cierre que ha dejado, y lo que ha visto Doc en él
+  cierre?: Cierre
 }
 export type Ventana = { pct: number; renueva?: string; resetsAt?: string }
 export type Cuota = { semana?: Ventana; horas?: Ventana }

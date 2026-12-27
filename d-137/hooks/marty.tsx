@@ -18,7 +18,7 @@ import type { Tipo } from './genio'
 import { AJUSTES, porNombre } from './ajustes'
 import { fichaDe, marcaFicha, genioDe } from './dibujos'
 import { delPeriodo, desdeValido, VENTANA } from './entregado'
-import { diaDe, esperaA, nombreDe, nombreTag, restoDe } from './fichas'
+import { conRotulo, diaDe, esperaA, nombreDe, nombreTag, porPersonaje, restoDe } from './fichas'
 import { lineal, tramoCascada } from './graficas'
 import { boton, chip, estadoEt, grueso, leyenda, mezcla, separador, T, unaVez, zonaLista } from './kit'
 import { selectorPersonajes } from './selector'
@@ -146,7 +146,7 @@ export function pestanaMarty(el: El, d: Datos, a: Acciones, cambiados: string[])
       : est === 'parada' ? undefined : { fondo: mezcla(c.hex, 0.2, T.marco), borde: c.hex },
     // arriba, solo hasta el primer espacio del nombre de la sesión, y el resto debajo (28-oct); con la dimensión por repo
     // o por rama, solo el personaje, y el nombre entero debajo (29-oct)
-    titulo: { quien: porNombre() ? `${nombreTag(yo.tag)} · ${yo.rotulo}` : nombreTag(yo.tag), estado: c.nombre, color: c.texto },
+    titulo: { quien: porNombre() ? conRotulo(yo, yo.rotulo, ' · ') : nombreTag(yo.tag), estado: c.nombre, color: c.texto },
     // la carpeta, un botón que la abre en el Explorador (28-oct); en un panel estrecho, acortada o solo el icono (9-nov)
     derecha: yo.repo ? max => insigniaCabe(el, 'carpeta', 'carpeta', yo.repo?.carpeta ?? '', max,
       { alPulsar: () => a.abreRuta(yo.repo?.raiz ?? '', true) }) : undefined,
@@ -253,7 +253,7 @@ export function pestanaMarty(el: El, d: Datos, a: Acciones, cambiados: string[])
   const tema = rotuloDimension(yo)
   const mismos = d.otras
     .filter(f => (dim && dimensionDe(f) === dim) || chocaCon(yo, f, cambiados))
-    .sort((x, y) => x.tag.localeCompare(y.tag))
+    .sort(porPersonaje)
   const delRepo = (id: string) => id === yo.id || mismos.some(m => m.id === id)
   const corriendo = tareasDe(d).activas.filter(x => delRepo(x.f.id))
   const genio = (['agente', 'servidor', 'comando'] as Tipo[])

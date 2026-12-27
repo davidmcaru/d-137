@@ -13,7 +13,7 @@ import {
   AMARILLO, cabecera, CIAN, COLOR_ESTA, corto, diaCorto, diaDicho, dibujo, dibujoLleno, dolares, esEsta, ficha, figuraEn, hora,
   interiorTarjeta, millones, mini, pct, pct0, plural, tarjeta, VERDE,
 } from './comun'
-import { fijaDe } from './dibujos'
+import { fijaDe, spriteDe } from './dibujos'
 import { diaDe } from './fichas'
 import {
   ALTO_HORAS, barrasCasillaSvg, COLORES_TOCA, dosBarrasSvg, ejeHorasSvg, escalaHorasSvg, filaHorasSvg, lineal, porDias,
@@ -23,7 +23,7 @@ import { MARTYS } from './martys'
 import { RESERVA } from './personajes'
 import { semanaAbierta } from './semana'
 
-const colorDe = (tag: string) => (MARTYS.find(m => m.tag === tag) ?? RESERVA.find(m => m.tag === tag))?.camiseta ?? '#9a9a96'
+const colorDe = (tag: string) => (tag === 'Doc' ? spriteDe(tag) : MARTYS.find(m => m.tag === tag) ?? RESERVA.find(m => m.tag === tag))?.camiseta ?? '#9a9a96'
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
 // Las unidades de «Por sesión», que alterna el botón de su cabecera: el % de la semana (por defecto), los millones de
 // tokens y los dólares a precio de la API (28-oct)

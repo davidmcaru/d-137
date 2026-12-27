@@ -1,8 +1,8 @@
 # D-137 por dentro
 
 El mod de Claude Code que pone junto al chat un panel con lo de todas las sesiones abiertas en el PC. La barra de botones
-de encima del mensaje es otro, [`barra`](../barra/README.md), desde la 1.6.0. Por dentro se llama `d-137@d-137` (el plugin `d-137`, de su marketplace `d-137`), y su
-herramienta, `mcp__d-137__progreso`. Se instala con una línea, en una terminal con Claude Code (el resto de maneras,
+de encima del mensaje es otro, [`barra`](../barra/README.md), desde la 1.6.0. Por dentro se llama `d-137@d-137` (el plugin `d-137`, de su marketplace `d-137`), y sus
+herramientas, `mcp__d-137__progreso` y, desde la 1.7.0, `mcp__d-137__cierre` y `mcp__d-137__comprueba`. Se instala con una línea, en una terminal con Claude Code (el resto de maneras,
 en el [README de la raíz](../README.md)):
 
 ```
@@ -41,16 +41,20 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   «Todo» (nada se borra: el periodo elige qué se ve); plegado, los cinco últimos; desplegado, todo lo de la sesión,
   por días, también lo de antes de reiniciar la app, con su propio scroll: ocho a la vista, que la rueda mueve con el
   ratón encima de la lista, y debajo dónde va y ▲ ▼, con el pie siempre a la vista.
-- **Todas** (todas las sesiones): su ficha (trabajan, esperan y bloqueadas), con dos botones pequeños delante de «N
-  sesiones», como los de Sesión: el ✓ escribe en la caja la skill de cierre de la sesión y la lista, la de lo pendiente
-  (desde el 17-dic, las dos vienen con el mod, en `skills/`; para poner otras, su nombre y su ruta, en `atajos.ts`), con la
+- **Todas** (todas las sesiones): su ficha (trabajan, esperan y bloqueadas), con tres botones pequeños delante de «N
+  sesiones», como los de Sesión: la cara de Doc escribe en la caja su skill (o lleva a su sesión, si ya hay una), el ✓, la de
+  cierre de la sesión, y la lista, la de lo pendiente (las tres vienen con el mod, en `skills/`; para poner otras, su nombre y
+  su ruta, en `atajos.ts`), con la
   frase entera y sin mandarla; y, desplegada, el bloque de 3 × 3 de Marty con lo de
   todas las sesiones de este mes, del día 1 a hoy, también las cerradas y las borradas (del histórico; el de todos los
   meses, con `/historico`): sumado lo que se suma, y el rato más largo y el que más gastó, el de la que más, y con «≈» el
   coste si parte de él es estimado. Las sesiones, en
   casillas, cuatro por fila, con un selector de estado y el tiempo que lleva cada una en su estado («26 min»); al pulsar
   su nombre o su tiempo, su panel (el rótulo pixelado, sus pasos, su gasto, su carpeta con la rama y los cambios sin
-  commit, y «Contestar», «Avisar a…» o «Sesión»). El bloqueo, si lo hay, y lo que necesita de ti, por grupos. Una sesión
+  commit, y «Contestar», «Avisar a…» o «Sesión»). La sesión maestra va la primera y con la cara de Doc; una que ha dejado su
+  cierre va de verde y dice «Lista», o de rojo y dice cuántos fallos, y en su panel salen uno a uno, con «Pasárselo», que se
+  los manda. El bloqueo, si lo hay, y lo que necesita de ti, por grupos, también los cierres con fallos y las que ya se pueden
+  cerrar. Una sesión
   parada no se cierra desde aquí: «Sesión» lleva a ella, para mirar qué hacía y cerrarla a mano.
 - **Decisión** (lo que te toca, de todas las sesiones): su ficha y, desplegada, un bloque de 3 × 3 con las preguntas que
   te han hecho todas las sesiones, en total, hoy y esta semana (de lunes a domingo), cada una una vez aunque se vuelva a
@@ -153,7 +157,8 @@ defecto.
   y se reparte por lo que pesa en dólares lo de cada rato (escribir en la caché, leerla, la salida, el modelo). Una
   sesión que la app vuelve a abrir con otro id sigue contando lo de la de antes: su resumen dice dónde está aquella
   transcripción. Los archivos, sin git: los que escribe o te manda, y los que crean, cambian, mueven o borran sus
-  órdenes en las carpetas que nombran (lo cambiado mientras corrían), cada uno una vez; lo de `~/.claude` no cuenta.
+  órdenes en las carpetas que nombran (lo cambiado en cada una mientras corría la suya; una en segundo plano, hasta que
+  acaba), cada uno una vez; lo de `~/.claude` no cuenta.
 - **El histórico** (`d-137/historico/<id>.json`, `hooks/historico.ts`): lo de cada sesión, día a día y sin caducar,
   aunque se borre: lo que cuesta, lo que pesa, sus tokens, lo trabajado, sus ratos más largos y sus archivos, además de
   cuándo empezó y cuándo se la vio por última vez. Cada sesión guarda lo suyo cada dos minutos y al acabar cada turno, y
@@ -196,8 +201,29 @@ defecto.
   la primera palabra («Not-02 Notas del proyecto» → Not-02, y debajo, «Notas del proyecto»), que Claude Code apunta en
   `~/.claude/sessions/<pid>.json`; de ahí sale también el enlace de la sesión (`claude://claude.ai/epitaxy/<id>`), que
   abre «Sesión». Eso, juntando por el principio del nombre; juntando por repo o por rama, el rótulo es el nombre entero.
+- **Doc, la sesión maestra** (desde la 1.7.0; `skills/doc`): el mod la reconoce porque en ella se ha cargado esa skill, al
+  momento (`skill.prompt`) o, si se recarga el mod o se vuelve a abrir la sesión, por su conversación. Cada sesión apunta en su
+  ficha cuándo se llamó a Doc en ella (`doc`), y en los paneles lo es la última de las abiertas; en el disco sigue con su
+  personaje, que recupera si se llama a Doc en otra. Tras /clear deja de serlo: la conversación nueva no sabe nada de Doc.
+- **El cierre** (`hooks/cierres.ts`): la skill de cierre acaba llamando a `cierre` con su resumen. La sesión lo guarda en
+  `d-137/cierres/<clave>.json` y, al acabar ese turno, le añade lo que hizo. La maestra lo ve en su latido, lo comprueba y apunta
+  lo que ve en `d-137/cierres/doc/<clave>.json`, de donde lo coge la sesión para su ficha; a Claude, en la maestra, le llega un
+  mensaje con lo que no cuadra, cuando no está trabajando. Va por el disco y no por mensaje para que un cierre espere si no hay
+  ningún Doc abierto (siete días; después, solo si se le pide). Si la sesión cambia algo más, su cierre deja de valer.
+- **Lo que hizo la sesión** (`hooks/rastro.ts`): lo que escribió con sus herramientas sin que fallara; lo que cambió en las carpetas
+  de sus órdenes mientras corrían (las que nombran y la suya; una en segundo plano, hasta que acaba), sin lo que tocó otra sesión
+  abierta; lo que cambió en su repo desde que empezó; lo que quitan o mueven sus órdenes; los commits que hicieron; las preguntas
+  sin contestar, y lo que sigue en marcha. Sin lo del temporal ni lo que git ignora.
+- **La comprobación** (`hooks/comprueba.ts`): sin Claude y sin nada de fuera, solo el disco y git. Lo que es seguro es un fallo: un
+  archivo o un commit que no está, lo que movió y sigue en su sitio, y lo que calla. Lo que puede tener su explicación (una pregunta
+  contestada con otras palabras, un archivo del repo que no se sabe quién cambió) se lo deja a Doc. Un archivo cuenta como dicho por
+  su ruta, por la carpeta creada en la que está, por ir en un commit de la lista o por su nombre, si no hay otro igual. Con la
+  herramienta `comprueba`, Doc quita un fallo que el cierre sí explica o añade lo que falta.
+- **«Pasárselo»** manda los fallos a su sesión con una marca, y el mod de allí, si viene de este mod y esa sesión dejó un cierre, los
+  pasa como mensaje de la persona, que es quien ha pulsado.
 - **Mandar una respuesta**: Decisión la manda a su sesión (`$.session.send`), y el mod de allí, si viene de este mod, con
-  su marca, y tiene decisiones pendientes, la pasa como mensaje de la persona (`session.receive` y `$.prompt.submit`).
+  su marca, y tiene decisiones pendientes, la pasa como mensaje de la persona (`session.receive` y `$.prompt.submit`). Si no le
+  llega (esa sesión ya no está), el panel lo dice, la copia y la pregunta sigue pendiente; hasta la 1.6.0 decía «Mandado» igual.
 - **La recarga de «Mods»**: la app no deja que un mod lance `/reload-plugins` (sale «isn't available over a remote
   connection»): solo vale escrito por ti. Así que «Mods» lo deja escrito en la caja de esta sesión y manda «D-137 ·
   recarga el mod» a cada sesión abierta; el mod de allí se lo queda, sin que llegue a Claude (el mensaje llega con el
@@ -307,8 +333,10 @@ defecto.
 
 ## Para cambiarlo
 
-- **Las skills de Cierre y Pendientes**, los dos botones de la ficha de Todas: si tienes las tuyas, su nombre y su ruta, en
-  `hooks/atajos.ts`. Después, `/reload-plugins` en cada sesión.
+- **Las skills de Doc, Cierre y Pendientes**, los tres botones de la ficha de Todas: si tienes las tuyas, su nombre y su ruta, en
+  `hooks/atajos.ts`. Después, `/reload-plugins` en cada sesión. La de Doc es la que hace maestra a una sesión: el mod la busca por
+  ese nombre. Y para que Doc compruebe los cierres de la tuya, tiene que acabar llamando a `mcp__d-137__cierre` con un resumen como
+  el de `skills/cierre`.
 - **La prueba**, `Herramientas/d-137.test.tsx`: se copia en la raíz de una copia de la carpeta `d-137` y se pasa con
   `claude plugin test <esa copia>`. Imprime el árbol de cada pestaña entre marcas («ARBOL:<nombre>»).
 - **La vista previa**, `Herramientas/vista.cjs`: pinta esos árboles como HTML con el aspecto oscuro de la app y saca una

@@ -49,7 +49,8 @@ function casilla(tag: string, n: number, actual: boolean, w: number): string {
 
 export function selectorPersonajes(el: El, d: Datos, a: Acciones): RenderElement {
   const { Box, Text } = el
-  const yo = d.yo?.tag ?? ''
+  // (en la sesión maestra, que va con la cara de Doc, el que tiene debajo)
+  const yo = d.yo?.suyo ?? d.yo?.tag ?? ''
   const cuentas = d.reparto?.cuentas ?? {}
   // cinco por fila en lo que cabe dentro de la tarjeta (unos 7,9 px por columna); en un panel más estrecho (el motor da
   // al menos 36 columnas aunque tenga menos), la fila se parte sola en cuatro o en tres, y ninguno se queda cortado

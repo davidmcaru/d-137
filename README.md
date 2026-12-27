@@ -7,7 +7,8 @@
 
 Un mod que pone junto al chat lo que pasa en todas las sesiones que tienes abiertas en el PC:<br>
 qué hace cada una, cuál te espera, qué sigue en marcha y cuánto llevas gastado.<br>
-Cada sesión es un personaje en pixel art. Y, si quieres, tus botones encima del mensaje.
+Cada sesión es un personaje en pixel art, y una puede ser Doc, que prepara los trabajos y comprueba cómo acaban.<br>
+Y, si quieres, tus botones encima del mensaje.
 
 <br>
 
@@ -20,6 +21,7 @@ Cada sesión es un personaje en pixel art. Y, si quieres, tus botones encima del
 <br>
 
 <a href="#qué-hace"><b>Qué hace</b></a> &nbsp;·&nbsp;
+<a href="#doc"><b>Doc</b></a> &nbsp;·&nbsp;
 <a href="#la-barra"><b>La barra</b></a> &nbsp;·&nbsp;
 <a href="#instalarlo"><b>Instalarlo</b></a> &nbsp;·&nbsp;
 <a href="#los-personajes"><b>Personajes</b></a> &nbsp;·&nbsp;
@@ -52,9 +54,10 @@ que te ha entregado (hoy, esta semana o todo), para abrirlo con un clic.
 Todas las sesiones: cuáles trabajan, esperan o están bloqueadas, cuánto llevan así, quién espera a quién y lo que
 necesita de ti, por orden. Y lo gastado por todas las que ha habido, aunque se borren.
 
-En su ficha, dos botones con su skill, que viene con el mod: [Pendientes](d-137/skills/pendientes/SKILL.md) repasa lo que
-queda por hacer y por contestar, sin tocar nada, y [Cierre](d-137/skills/cierre/SKILL.md) propone qué hacer con lo que creó la
-sesión, aplica solo lo que apruebes y te deja un resumen. También valen escribiendo `/d-137:pendientes` y `/d-137:cierre`.
+En su ficha, tres botones con su skill, que viene con el mod: [Doc](#doc) prepara los trabajos y comprueba los cierres;
+[Pendientes](d-137/skills/pendientes/SKILL.md) repasa lo que queda por hacer y por contestar, sin tocar nada; y
+[Cierre](d-137/skills/cierre/SKILL.md) propone qué hacer con lo que creó la sesión, aplica solo lo que apruebes y te deja un
+resumen. También valen escribiendo `/d-137:doc`, `/d-137:pendientes` y `/d-137:cierre`.
 
 <img src="Capturas/pestana-todas.png" alt="La pestaña Todas: lo que necesita de ti, primero la sesión bloqueada y después las que esperan, cada una con su frase" width="580">
 
@@ -105,6 +108,34 @@ Y la semana, día a día, de cuatro maneras, con lo que te toca gastar cada día
   `/historico` abre el informe de todas las sesiones que ha habido, mes a mes, listo para descargar en PDF.
 - **Todo se queda en tu PC.** El mod no se conecta a nada: lee lo que Claude Code ya guarda en tu carpeta de usuario
   (`~/.claude`) y apunta lo suyo en `~/.claude/d-137`.
+
+## Doc
+
+Una de tus sesiones puede ser Doc: prepara los trabajos de las demás y, cuando acaban, comprueba que lo que dicen sea verdad. En
+una sesión nueva, pulsa su cara en la ficha de Todas o escribe `/d-137:doc`. Desde entonces va la primera y con su cara en
+todos los paneles, también cuando la vuelvas a abrir otro día.
+
+<img src="Capturas/doc.png" alt="La pestaña Todas con Doc, la primera: la sesión Informe dice «Lista» y Copias, «3 fallos», que salen uno a uno al pulsarla, con el botón «Pasárselo»" width="580">
+
+**Prepara el trabajo.** Le cuentas la idea; pregunta lo que falta, propone con qué skills y agentes de los tuyos hacerla y escribe
+el encargo. Cuando le dices que sí, abre la sesión con su nombre; en la terminal, donde no puede, te da el texto para pegarlo.
+Siempre pregunta antes, porque cada sesión gasta cuota.
+
+**Comprueba el cierre.** Cuando esa sesión, o cualquier otra, acaba con [Cierre](d-137/skills/cierre/SKILL.md), le deja su
+resumen, y Doc mira:
+
+- que cada archivo y cada commit estén donde dice;
+- que no calle nada: un archivo que cambió ella o una de sus órdenes, un commit, una pregunta sin contestar, un servidor que
+  sigue en marcha o cambios sin commit.
+
+Su casilla dice «Lista» o cuántos fallos tiene. Al pulsarla salen uno a uno, y con «Pasárselo» se los mandas para que los arregle.
+Si no hay ningún Doc abierto, el cierre espera a que lo llames.
+
+Doc no arregla nada por su cuenta, y nunca cierra, archiva ni borra una sesión: eso es tuyo. La comprobación la hace el código del
+mod, en tu PC, así que solo gasta lo que Doc te contesta.
+
+**Lo que no ve:** lo que un programa cambie en una carpeta que no es la de la sesión ni la nombra ninguna orden, y lo que se
+lance por fuera de las tareas en segundo plano de Claude Code.
 
 ## La barra
 
@@ -234,8 +265,8 @@ Todos, con sus cuatro caras, en [`Dibujos/Personajes`](Dibujos/Personajes).
 
 ## Requisitos
 
-- **Claude Code con mods** (los plugins de hooks en TypeScript). Probado con la versión 2.1.347, en la app de
-  escritorio; en la terminal, que no pinta los dibujos, con las pruebas del mod.
+- **Claude Code con mods** (los plugins de hooks en TypeScript). Probado con la versión 2.1.358, y el
+  panel, con el código con el que lo dibuja la app de escritorio; en la terminal, que no pinta los dibujos, con las pruebas del mod.
 - **Windows** (probado en Windows 11). En macOS y Linux no está probado: abrir archivos y carpetas, y leer las
   transcripciones de más de 4 MB, van por PowerShell y el Explorador de Windows.
 
@@ -280,6 +311,14 @@ A Claude Code mod that adds a panel beside the chat with every session open on y
 one needs you, what is still running and how much quota you have used. Each session is a pixel-art character, always
 the same one, and you can pick another from its tab. Windows only for now, and everything stays on your PC. The panel
 and this page are in Spanish.
+
+One of your sessions can be **Doc**, the one that sets up work for the others and checks how it ends. Tell it an idea: it asks
+what is missing, suggests which of your own skills and agents to use, writes the brief and, once you say yes, opens the session
+(in the terminal, where it can't, it gives you the text to paste). When a session wraps up with `/d-137:cierre`, Doc checks its
+summary against your disk, git and what the session really did: a file or a commit that isn't there, a change it kept quiet
+about, a question you never answered, a server still running, uncommitted work. Its tile then says *Lista* (ready) or how many
+problems it has. The check itself runs on your PC, so all it costs is Doc's reply, and it never closes or deletes a session. Call
+it with `/d-137:doc`.
 
 There is a second mod, installed on its own: a bar of pixel-art buttons above the prompt, in folders, each one writing the
 prompt you use most. It ships with a sample in Spanish, and yours go in `~/.claude/barra/botones.json`, read again as soon as

@@ -1,22 +1,24 @@
 // La pestaña Todas, todas las sesiones (confirmada en la iteración 10): su ficha con tres filas (trabajan, esperan y
 // bloqueadas); las sesiones en casillas, con el selector de estado (plegadas, cuatro por fila; desplegadas, dos, con la
 // marca antes de los botones), el fondo de su color suave y fuerte al pulsarlas; el panel de la pulsada, aparte; el
-// bloqueo, por fuera; y lo que necesita de ti (NT25), por grupos
+// bloqueo, por fuera; y lo que necesita de ti (NT25), por grupos. Desde la 1.7.0, la sesión maestra va la primera y con la cara
+// de Doc, y una sesión con su cierre comprobado dice «Lista» o cuántos fallos tiene
 import type { RenderElement } from 'claude-code'
 
-import type { Ficha } from '../types'
+import type { Cierre, Ficha } from '../types'
+import { loMirado } from './cierres'
 import type { Acciones, Datos, El, Est } from './comun'
 import {
   abiertoDe, bloqueTotales, cabecera, COLOR_ESTA, corto, desdeDe, esEsta, pulsable, dibujo, ESTADOS, estadoDe, ficha, figuraEn, hora, ico,
   delMes, desdeEl, marcaEn, mini, pct,
   plegar, plural, porFilaDe, rejilla, SUAVE, tamFigura, tarjeta, tiempoCorto, tiempoEstado, toque,
 } from './comun'
-import { fichaDe, marca, marcaFicha, pixelado, docDe } from './dibujos'
+import { CARA_DOC, fichaDe, marca, marcaFicha, pixelado, docDe } from './dibujos'
 import type { CaraDoc } from './dibujos'
 import { contada } from './graficas'
-import { esperaA, nombreCompleto, nombreDe, nombreTag, restoDe } from './fichas'
+import { conRotulo, esDoc, esperaA, nombreCompleto, nombreDe, nombreTag, porPersonaje, restoDe } from './fichas'
 import { pide, SKILLS } from './atajos'
-import { boton, chip, grueso, mezcla, numero, separador, T, unaVez } from './kit'
+import { boton, chip, grueso, mezcla, numero, separador, svgPulsable, T, unaVez } from './kit'
 
 const ORDEN: Est[] = ['trabaja', 'espera', 'bloqueada', 'parada']
 
@@ -38,14 +40,54 @@ export const mensajeBloqueo = (f: Ficha) =>
 
 // El recuadro del Marty en el panel de la elegida
 const CAJA_ELEGIDA = { w: 62, h: 72 }
-// Los dos botones de delante de «N sesiones» (5-nov), como el enlace y el ojo de la ficha de Sesión: escriben en la caja
-// la skill de cierre de la sesión y la de lo pendiente, que trae el mod (atajos.ts), con la frase entera, y no los mandan
+// Lo que mide la columna de su derecha, medido en la app con sus dos letras (con la suya, mide algo más)
+const anchoElegida = (cols: number) => Math.max(120, Math.floor(cols * 7.65 - 118))
+// Los botones de delante de «N sesiones» (5-nov), como el enlace y el ojo de la ficha de Sesión: escriben en la caja
+// la skill de cierre de la sesión y la de lo pendiente, que trae el mod (atajos.ts), con la frase entera, y no los mandan. Desde
+// la 1.7.0, delante, el de Doc: escribe su skill, para acabar la frase con la idea; si ya hay uno abierto, lleva a su sesión
 export const CIERRE = pide(SKILLS.cierre, 'cierra la sesión.')
 export const PENDIENTES = pide(SKILLS.pendientes, '¿qué queda pendiente?')
+export const LLAMA_DOC = `/${SKILLS.doc.nombre} `
+function botonDoc(el: El, key: string, alto: number, alt: string, alPulsar: () => void): RenderElement {
+  const w = alto + 4
+  const s = `<rect x="0.5" y="0.5" width="${w - 1}" height="${alto - 1}" rx="7" fill="${T.boton}" stroke="${T.borde}"/>` +
+    `<g transform="translate(${(w - 12) / 2} ${(alto - 10) / 2})">${CARA_DOC}</g>`
+  return svgPulsable(el, key, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${alto}" viewBox="0 0 ${w} ${alto}">${s}</svg>`, w, alto, alt, alPulsar)
+}
+// El cierre que Doc ya ha mirado, de una sesión parada (si pregunta algo o vuelve a trabajar, manda eso)
+const LISTA = T.ok
+const CON_FALLOS = ESTADOS.bloqueada.hex
+const cierreDe = (f: Ficha): Cierre | null => (estadoDe(f) === 'parada' && f.cierre && f.cierre.estado !== 'dejado' ? f.cierre : null)
+const nFallos = (c: Cierre) => plural(c.fallos.length, 'fallo', 'fallos')
+// Lo de su cierre, en el panel de la pulsada: lo mirado, o cada fallo en su línea; y si aún no lo ha mirado nadie, que espera
+function bloqueCierre(el: El, f: Ficha, fondo: string, hex: string, hayDoc: boolean): RenderElement | null {
+  const { Box, Text } = el
+  const c = f.cierre
+  if (!c || estadoDe(f) !== 'parada') return null
+  const mirado = loMirado(c)
+  const [icono, texto] = c.estado === 'dejado' ? ['reloj', hayDoc ? 'Ha dejado su cierre: Doc lo está mirando' : 'Ha dejado su cierre: lo mirará Doc cuando lo llames']
+    : c.estado === 'bien' ? ['check', `Cierre comprobado${mirado ? `: ${mirado}, en su sitio` : ''}`] : ['alerta', `${nFallos(c)} en su cierre`]
+  return (
+    <Box key="cierre" flexDirection="column" gap="xs" borderStyle="round" borderColor={fondo} backgroundColor={fondo} paddingX="sm" paddingY="xs">
+      <Box flexDirection="row" alignItems="center" gap="xs">
+        {ico(el, icono as string, hex, 13)}
+        <Box flexGrow={1} width={1} minWidth={0}><Text size="footnote" weight="bold" color={T.t1} wrap="wrap">{texto}</Text></Box>
+        <Text size="caption" color={T.t3} tabular>{hora(c.cuando)}</Text>
+      </Box>
+      {c.fallos.map((x, i) => (
+        <Box key={`fallo-${i}`} flexDirection="row" alignItems="flex-start" gap="xs">
+          {ico(el, 'x', hex, 13)}
+          <Box flexGrow={1} width={1} minWidth={0}><Text size="footnote" color={T.t2} wrap="wrap">{x}</Text></Box>
+        </Box>
+      ))}
+    </Box>
+  )
+}
 
 export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
   const { Box, Text, Button, Select } = el
-  const todas = [d.yo, ...d.otras].filter((f): f is Ficha => f !== null).sort((x, y) => x.tag.localeCompare(y.tag))
+  const todas = [d.yo, ...d.otras].filter((f): f is Ficha => f !== null).sort(porPersonaje)
+  const maestra = todas.find(esDoc)
   const cuenta = (e: Est) => todas.filter(f => estadoDe(f) === e).length
   const n = { trabaja: cuenta('trabaja'), espera: cuenta('espera'), bloqueada: cuenta('bloqueada'), parada: cuenta('parada') }
   const total = Math.max(1, todas.length)
@@ -74,9 +116,10 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
     dibujo: figuraEn(el, docDe(cara), 'Doc'),
     titulo: { quien: 'Doc', estado: titular[0], color: titular[1] },
     plegable: { clave: 'fichaDoc', abierto: abiertoF, a },
-    // delante de «N sesiones»: a la izquierda, el cierre de la sesión, y a la derecha, lo pendiente
+    // delante de «N sesiones»: Doc, el cierre de la sesión y lo pendiente
     antesNombre: (
-      <Box key="ficha-antes" flexDirection="row" alignItems="center" gap="xs">
+      <Box key="ficha-antes" flexDirection="row" alignItems="center" gap="xs" flexShrink={0}>
+        {botonDoc(el, 'doc-doc', 18, maestra ? 'Ir a Doc' : 'Llamar a Doc', () => (maestra ? a.abreSesion(maestra) : a.escribe(LLAMA_DOC, d.surface)))}
         {boton(el, 'doc-cierre', { icono: 'check', alto: 18 }, () => a.escribe(CIERRE, d.surface))}
         {boton(el, 'doc-pendientes', { icono: 'lista', alto: 18 }, () => a.escribe(PENDIENTES, d.surface))}
       </Box>
@@ -108,9 +151,16 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
   const abiertoS = d.ui.abiertos.sesiones === true
   const opciones = [{ value: 'todas', label: `Todas · ${todas.length}` },
     ...ORDEN.filter(e => n[e]).map(e => ({ value: e, label: `${ESTADOS[e].plural} · ${n[e]}` }))]
+  // la maestra se llama Doc; y una con su cierre comprobado va de verde o de rojo, y dice «Lista» o cuántos fallos
+  const nombreEn = (f: Ficha, n: number) => (esDoc(f) ? 'Doc' : corto(f.rotulo, n))
+  const colorDe = (f: Ficha) => {
+    const cie = cierreDe(f)
+    return cie ? { ...ESTADOS.parada, hex: cie.estado === 'bien' ? LISTA : CON_FALLOS, nombre: cie.estado === 'bien' ? 'Lista' : 'Con fallos' } : ESTADOS[estadoDe(f)]
+  }
   const casilla = (f: Ficha) => {
     const est = estadoDe(f)
-    const c = ESTADOS[est]
+    const c = colorDe(f)
+    const cie = cierreDe(f)
     const sel = d.ui.elegida === f.id
     const llama = est === 'espera' || est === 'bloqueada'
     // el fondo, del color de su estado: un 20 % sobre el oscuro, y un 40 % la pulsada (26-oct)
@@ -128,8 +178,10 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
           </Box>
           {/* debajo del nombre, el tiempo en su estado, en su color: la palabra no cabe, y la dice el fondo (26-oct) */}
           <Box flexDirection="column" flexGrow={1} minWidth={0} position="relative">
-            <Text weight="bold" color={esEsta(d, f.id) ? COLOR_ESTA : T.t1} wrap="truncate-end">{corto(f.rotulo, 8)}</Text>
-            <Text size="caption" weight="bold" color={c.hex} wrap="truncate-end">{tiempoCorto(d.ahora - desdeDe(f))}</Text>
+            <Text weight="bold" color={esEsta(d, f.id) ? COLOR_ESTA : T.t1} wrap="truncate-end">{nombreEn(f, 8)}</Text>
+            <Text size="caption" weight="bold" color={c.hex} wrap="truncate-end">
+              {!cie ? tiempoCorto(d.ahora - desdeDe(f)) : cie.estado === 'bien' ? 'Lista' : nFallos(cie)}
+            </Text>
             {toque(el, `sel-${f.id}`, pulsa)}
           </Box>
         </Box>,
@@ -149,7 +201,7 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
         <Box flexDirection="column" flexGrow={1} minWidth={0} gap="xs">
           <Box flexDirection="row" alignItems="center" gap="xs">
             <Box flexDirection="column" flexGrow={1} minWidth={0} position="relative">
-              <Text weight="bold" color={esEsta(d, f.id) ? COLOR_ESTA : T.t1} wrap="truncate-end">{corto(f.rotulo, 10)}</Text>
+              <Text weight="bold" color={esEsta(d, f.id) ? COLOR_ESTA : T.t1} wrap="truncate-end">{nombreEn(f, 10)}</Text>
               {toque(el, `sel-${f.id}`, pulsa)}
             </Box>
             {llama ? dibujo(el, marca(est === 'espera' ? 'exclama' : 'x', c.hex), 22, 22, c.nombre) : null}
@@ -158,7 +210,9 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
           </Box>
           <Box flexDirection="row" alignItems="center" borderStyle="round" borderColor={mezcla(c.hex, 0.16, fondo)}
             backgroundColor={mezcla(c.hex, 0.16, fondo)} paddingX="sm" position="relative">
-            <Text size="caption" weight="bold" color={c.hex} wrap="truncate-end">{`${c.nombre} · ${tiempoEstado(est, d.ahora - desdeDe(f))}`}</Text>
+            <Text size="caption" weight="bold" color={c.hex} wrap="truncate-end">
+              {`${cie?.estado === 'mal' ? nFallos(cie) : c.nombre} · ${tiempoEstado(est, d.ahora - desdeDe(f))}`}
+            </Text>
             {toque(el, `sel2-${f.id}`, pulsa)}
           </Box>
         </Box>
@@ -186,8 +240,21 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
   if (elegida) {
     const f = elegida
     const est = estadoDe(f)
-    const c = ESTADOS[est]
-    const pix = pixelado(`ELEGIDO · ${nombreTag(f.tag)} ${corto(f.rotulo, 10)}`, c.hex)
+    const c = colorDe(f)
+    const cie = cierreDe(f)
+    // el rótulo, entero si cabe; si no, sin «ELEGIDO» y, si ni así, solo el personaje. Y el gasto, a su derecha solo si cabe: con
+    // un nombre largo se salía del panel, y va en la línea de abajo (1.7.0)
+    const sitio = anchoElegida(d.cols)
+    const suyo = conRotulo(f, corto(f.rotulo, 10))
+    const pix = [`ELEGIDO · ${suyo}`, suyo, nombreTag(f.tag)]
+      .map(t => pixelado(t, c.hex)).find((p, i) => i === 2 || p.w <= sitio) as { svg: string; w: number; h: number }
+    const gasto = typeof f.gasto !== 'number' ? null : (
+      <Box key="gasto" flexDirection="row" alignItems="center" gap="xs" flexShrink={0}>
+        {ico(el, 'indicador', T.t3, 13)}
+        <Text size="caption" weight="bold" color={T.t1}>{pct(f.gasto)}</Text>
+      </Box>
+    )
+    const gastoArriba = pix.w + 70 <= sitio
     // su Marty, lo más grande que quepa en su recuadro, y la marca del estado encima, en la esquina (26-oct)
     const figEl = fichaDe(f.tag, est)
     const pasa = loQuePasa(f)
@@ -198,7 +265,11 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
       ? [boton(el, 'el-contestar', { texto: 'Contestar', icono: 'mensaje', tipo: 'pri' }, () => { a.ui('tocaSel', f.id); a.ui('tocaPaso', 0); a.ui('pestana', 'pajaro') })]
       : est === 'bloqueada' && dueno
         ? [boton(el, 'el-avisar', { texto: `Avisar a ${nombreTag(dueno.tag)}`, icono: 'enviar', tipo: 'pri' }, () => a.avisa(dueno, mensajeBloqueo(f)))]
-        : [boton(el, 'el-sesion1', { texto: 'Sesión', icono: 'ojo', tipo: 'pri' }, () => a.abreSesion(f))]
+        // un cierre con fallos: la lista, a su sesión, para que lo arregle
+        : cie?.estado === 'mal'
+          ? [boton(el, 'el-pasar', { texto: 'Pasárselo', icono: 'enviar', tipo: 'pri' }, () => a.pasaCierre(f)),
+            boton(el, 'el-sesion1', { texto: 'Sesión', icono: 'ojo' }, () => a.abreSesion(f))]
+          : [boton(el, 'el-sesion1', { texto: 'Sesión', icono: 'ojo', tipo: 'pri' }, () => a.abreSesion(f))]
     // el fondo del panel, opaco, y el de sus recuadros, un poco más claro y sin borde que se vea
     const panelFondo = mezcla(c.hex, 0.12, T.tarjeta)
     const caja = mezcla('#ffffff', 0.05, mezcla(c.hex, 0.16, T.tarjeta))
@@ -220,14 +291,16 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
           {/* arriba, el gasto de la semana, que tienen todas, y debajo los pasos, que una parada no tiene: así no queda un
               hueco en la esquina (it-12) */}
           <Box flexDirection="row" alignItems="center" gap="xs">
-            {dibujo(el, pix.svg, pix.w, pix.h, `Elegido: ${nombreTag(f.tag)} ${f.rotulo}`)}
+            {dibujo(el, pix.svg, pix.w, pix.h, `Elegido: ${conRotulo(f)}`)}
             <Box flexGrow={1} />
-            {typeof f.gasto === 'number' ? ico(el, 'indicador', T.t3, 13) : null}
-            {typeof f.gasto === 'number' ? <Text size="caption" weight="bold" color={T.t1}>{pct(f.gasto)}</Text> : null}
+            {gastoArriba ? gasto : null}
           </Box>
           <Box flexDirection="row" alignItems="center" gap="xs">
             <Box flexGrow={1} minWidth={0}><Text weight="bold" color={T.t1} wrap="truncate-end">{restoDe(f) || f.rotulo}</Text></Box>
-            {f.pasosN ? <Text size="caption" color={T.t3}>Pasos <Text weight="bold" color={T.t1}>{`${f.pasosN[0]}/${f.pasosN[1]}`}</Text></Text> : null}
+            {gastoArriba ? null : gasto}
+            {f.pasosN ? (
+              <Box flexShrink={0}><Text size="caption" color={T.t3}>Pasos <Text weight="bold" color={T.t1}>{`${f.pasosN[0]}/${f.pasosN[1]}`}</Text></Text></Box>
+            ) : null}
           </Box>
           {f.repo ? (
             <Box flexDirection="row" alignItems="center" gap="xs" borderStyle="round" borderColor={caja} backgroundColor={caja} paddingX="sm">
@@ -240,12 +313,13 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
             {ico(el, pasa.icono, c.hex, 13)}
             <Box flexGrow={1} minWidth={0}><Text size="footnote" color={T.t2} wrap="truncate-end">{pasa.texto}</Text></Box>
           </Box>
+          {bloqueCierre(el, f, caja, c.hex, !!maestra)}
           {/* en un panel estrecho, los botones bajan a otra línea en vez de salirse (9-nov) */}
           <Box flexDirection="row" gap="xs" flexWrap="wrap">
             {principal}
             {!conSesion ? null : boton(el, 'el-sesion', { texto: 'Sesión', icono: 'ojo' }, () => a.abreSesion(f))}
             {boton(el, 'el-copiar', { texto: 'Copiar', icono: 'copiar' },
-              (ev?: any) => a.copia(`${nombreCompleto(f)} · ${c.nombre}: ${pasa.texto}`, ev?.surface))}
+              (ev?: any) => a.copia(`${nombreCompleto(f)} · ${c.nombre}: ${cie?.estado === 'mal' ? cie.fallos.join('; ') : pasa.texto}`, ev?.surface))}
           </Box>
         </Box>
       </Box>,
@@ -293,21 +367,23 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
     )
   })
 
-  // Lo que necesita de ti (NT25): las bloqueadas, las que esperan tu respuesta y las paradas, numeradas, cada grupo con
-  // su línea y su cuenta. Plegado, solo las bloqueadas y las que esperan; en las paradas, «Sesión», para ver qué hacía y
-  // cerrarla a mano si hace falta (26-oct)
+  // Lo que necesita de ti (NT25): las bloqueadas, las que esperan tu respuesta, las de un cierre ya comprobado (con fallos o para
+  // cerrar) y las paradas, numeradas, cada grupo con su línea y su cuenta. Plegado, todas menos las paradas; en ellas, «Sesión»,
+  // para ver qué hacía y cerrarla a mano si hace falta (26-oct)
   const abiertoN = d.ui.abiertos.necesita === true
-  const grupos: [Est, string, Ficha[]][] = [
-    ['bloqueada', 'Bloqueadas', todas.filter(f => estadoDe(f) === 'bloqueada')],
-    ['espera', 'Esperan', todas.filter(f => estadoDe(f) === 'espera').sort((x, y) => x.turno - y.turno)],
-    ['parada', 'Paradas', todas.filter(f => estadoDe(f) === 'parada' && f.id !== d.yo?.id)],
+  const conCierre = (estado: Cierre['estado']) => todas.filter(f => cierreDe(f)?.estado === estado)
+  const grupos: [Est | 'mal' | 'bien', string, string, Ficha[]][] = [
+    ['bloqueada', 'Bloqueadas', ESTADOS.bloqueada.hex, todas.filter(f => estadoDe(f) === 'bloqueada')],
+    ['espera', 'Esperan', ESTADOS.espera.hex, todas.filter(f => estadoDe(f) === 'espera').sort((x, y) => x.turno - y.turno)],
+    ['mal', 'Cierre con fallos', CON_FALLOS, conCierre('mal')],
+    ['bien', 'Para cerrar', LISTA, conCierre('bien')],
+    ['parada', 'Paradas', ESTADOS.parada.hex, todas.filter(f => estadoDe(f) === 'parada' && f.id !== d.yo?.id && !esDoc(f) && !cierreDe(f))],
   ]
   let num = 0
   const tarjetita = mezcla('#ffffff', 0.035, T.tarjeta)
   const filasNecesita: RenderElement[] = []
-  for (const [est, titulo, lista] of grupos) {
+  for (const [est, titulo, hex, lista] of grupos) {
     if (!lista.length) continue
-    const c = ESTADOS[est]
     const ver = abiertoN || est !== 'parada'
     if (!ver) {
       num += lista.length
@@ -315,15 +391,16 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
     }
     filasNecesita.push(
       <Box key={`nt-${est}`} flexDirection="row" alignItems="center" gap="sm">
-        <Text size="footnote" weight="bold" color={c.hex}>{titulo}</Text>
+        <Box flexShrink={0}><Text size="footnote" weight="bold" color={hex}>{titulo}</Text></Box>
         <Box flexGrow={1} minWidth={0}>{separador(el, `nt-l-${est}`)}</Box>
-        <Text size="footnote" weight="bold" color={c.hex}>{String(lista.length)}</Text>
+        <Text size="footnote" weight="bold" color={hex}>{String(lista.length)}</Text>
       </Box>,
     )
     for (const f of lista) {
       num += 1
-      const t = tiempoEstado(est, d.ahora - desdeDe(f))
+      const t = tiempoEstado(estadoDe(f), d.ahora - desdeDe(f))
       const dueno = f.espera ? todas.find(x => esperaA(f.espera, x)) : undefined
+      const cie = f.cierre
       const [cita, debajo, accion] = est === 'bloqueada'
         ? [`«Necesito el ${nombreDe(f.espera?.ruta ?? '')} de ${nombreTag(f.espera?.de)}»`, `${f.rotulo} · ${nombreDe(f.espera?.ruta ?? '')} · ${t}`,
           dueno ? boton(el, `nt-b-${f.id}`, { texto: 'Avisar', tipo: 'pri' }, () => a.avisa(dueno, mensajeBloqueo(f))) : null]
@@ -331,11 +408,17 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
           ? [f.toca.length === 1 ? `«${corto(f.toca[0] ?? '', 60)}»` : `«Tengo ${f.toca.length} preguntas para ti»`, `${f.rotulo} · Espera · ${t}`,
             boton(el, `nt-b-${f.id}`, { texto: 'Te toca' },
               () => { a.ui('tocaSel', f.id); a.ui('tocaPaso', 0); a.ui('pestana', 'pajaro') })]
-          : ['«No tengo nada que hacer»', `${f.rotulo} · ${f.turno ? `desde las ${hora(f.turno)} · ` : ''}${t}`,
-            boton(el, `nt-b-${f.id}`, { texto: 'Sesión' }, () => a.abreSesion(f))]
+          : est === 'mal' && cie
+            ? ['«No me cierres todavía»', `${f.rotulo} · ${nFallos(cie)} en su cierre, ${hora(cie.cuando)}`,
+              boton(el, `nt-b-${f.id}`, { texto: 'Ver' }, () => a.ui('elegida', f.id))]
+            : est === 'bien' && cie
+              ? ['«Ya puedes cerrarme»', `${f.rotulo} · comprobada, ${hora(cie.cuando)}`,
+                f.id === d.yo?.id ? null : boton(el, `nt-b-${f.id}`, { texto: 'Sesión' }, () => a.abreSesion(f))]
+              : ['«No tengo nada que hacer»', `${f.rotulo} · ${f.turno ? `desde las ${hora(f.turno)} · ` : ''}${t}`,
+                boton(el, `nt-b-${f.id}`, { texto: 'Sesión' }, () => a.abreSesion(f))]
       filasNecesita.push(
         <Box key={`nt-${f.id}`} flexDirection="row" alignItems="center" gap="sm">
-          {numero(el, `nt-n-${f.id}`, num, c.hex)}
+          {numero(el, `nt-n-${f.id}`, num, hex)}
           {mini(el, f.tag, 32)}
           <Box flexDirection="column" flexGrow={1} minWidth={0} borderStyle="round" borderColor={tarjetita} backgroundColor={tarjetita}
             paddingX="sm" paddingY="xs">

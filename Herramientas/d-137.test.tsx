@@ -9,19 +9,21 @@ import { leeAjustes } from './hooks/ajustes'
 import {
   apunta, detalleHora, diasDeFila, gastadoDesde, horasDe, porSesion, semanaDiaADia, siguienteVentana, tocaHasta, ventanaSemana, cincoHoras, deEstaCuenta, puntosPorDolar, barraDe, deOtraCuenta, semanaPasada, siguienteBarra,
 } from './hooks/calculos'
+import { comprueba, leeResumen } from './hooks/comprueba'
 import { delPeriodo, desdeValido, desplaza, juntaEntregas, VENTANA, visibles } from './hooks/entregado'
 import { leeTranscripcion, nombreHerramienta } from './hooks/register'
 import { dolares, esEsta, letra, millones } from './hooks/comun'
 import { cabezaDe, marty, spriteDe } from './hooks/dibujos'
 import { diaDe, esperaA, nombreTag, restoDe, rotuloDe, TAGS, horasDeOtra } from './hooks/fichas'
 import { pide } from './hooks/atajos'
-import { CIERRE, PENDIENTES } from './hooks/doc'
+import { CIERRE, LLAMA_DOC, PENDIENTES } from './hooks/doc'
+import { rastroDe } from './hooks/rastro'
 import { idsEnDiscoGuardados, menosUsado, repartoDe } from './hooks/reparto'
 import { esteMes, historicoDe, juntaHechos, mesesDe, totalesDe } from './hooks/historico'
 import { informeHtml } from './hooks/informe'
 import { AZUL_SUELE, barrasCasillaSvg, colorHora, filaHorasSvg, contada, lineal, porDias } from './hooks/graficas'
 import { aTuRitmo, gastadoHora, linea, siguienteVista, tramos, vertical } from './hooks/semana'
-import { analiza, anterioresDe, entregaDe, rutasDe } from './hooks/sesion'
+import { analiza, anterioresDe, entregaDe, quitadosDe, rutasDe, tocados } from './hooks/sesion'
 import { tokensDe, usoDe } from './hooks/tokens'
 
 const CASA = 'C:/Users/prueba/.claude'
@@ -2083,4 +2085,420 @@ test('Cuándo lo usas con la semana de la cuota: la semana y el finde enteros, l
     fila.split('fill="#e8e6e3"').length - 1]).toEqual([false, 1, 3, 4])
   // y los azules, igual: lo poco, oscuro, casi del gris; lo mucho, claro (1-dic)
   expect([colorHora(0.1), colorHora(5)]).toEqual(['#33464f', '#a8e6ff'])
+})
+
+// ---- El cierre y Doc (1.7.0) ----
+const MINUTO = 60000
+const CARPETA = 'C:\\Proyectos\\tienda'
+const hora = (t: number) => new Date(t).toISOString()
+// Una conversación de pega, con lo que hizo la sesión: cada cosa, con su hora; las órdenes duran un segundo
+type Hizo = { t: number; dice?: string; escribe?: string; falla?: boolean; orden?: string; fondo?: boolean; pregunta?: string[]; aviso?: string }
+const conversacion = (l: Hizo[]) => l.flatMap((x, i) => {
+  const linea = (n: string, t: number, o: Record<string, unknown>) => JSON.stringify({ uuid: `u${i}${n}`, timestamp: hora(t), cwd: CARPETA, ...o })
+  const usa = (name: string, input: Record<string, unknown>) => [
+    linea('a', x.t, { type: 'assistant', message: { id: `m${i}`, content: [{ type: 'tool_use', id: `t${i}`, name, input }] } }),
+    linea('b', x.t + 1000, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, content: 'ok', ...(x.falla ? { is_error: true } : {}) }] } }),
+  ]
+  if (x.dice) return [linea('a', x.t, { type: 'user', turnPosition: { promptIndex: i }, turnOrigin: 'human', message: { content: x.dice } })]
+  if (x.aviso) return [linea('a', x.t, { type: 'user', isMeta: true, message: { content: `<task-notification>\n<tool-use-id>${x.aviso}</tool-use-id>\n<status>completed</status>\n</task-notification>` } })]
+  if (x.escribe) return usa('Write', { file_path: x.escribe, content: 'x' })
+  if (x.orden) return usa('Bash', { command: x.orden, ...(x.fondo ? { run_in_background: true } : {}) })
+  return usa('mcp__d-137__progreso', { decisiones: (x.pregunta ?? []).map(titulo => ({ titulo, opciones: ['Sí', 'No'], recomendada: 0 })) })
+}).join('\n')
+// Un disco y un git de pega: los archivos, con la hora en que cambiaron, y lo que contesta cada orden de git
+const disco = (archivos: Record<string, number>, git: Record<string, string> = {}) => {
+  const de = (r: string) => Object.entries(archivos).find(([k]) => k.toLowerCase() === norma(r).toLowerCase())
+  const dentro = (d: string) => Object.entries(archivos).filter(([k]) => k.toLowerCase().startsWith(`${norma(d).toLowerCase()}/`))
+  return {
+    fs: {
+      stat: async (r: string) => {
+        const f = de(r)
+        if (f) return { kind: 'file', size: 1, mtimeMs: f[1] }
+        if (dentro(r).length) return { kind: 'dir', size: 0, mtimeMs: 0 }
+        throw new Error('ENOENT')
+      },
+      list: async (d: string) => {
+        const l = dentro(d).map(([k, t]) => [k.slice(norma(d).length + 1), t] as const)
+        if (!l.length) throw new Error('ENOENT')
+        const dirs = new Set(l.filter(([n]) => n.includes('/')).map(([n]) => n.split('/')[0] as string))
+        return [...l.filter(([n]) => !n.includes('/')).map(([name, mtimeMs]) => ({ name, kind: 'file', size: 1, mtimeMs })), ...[...dirs].map(name => ({ name, kind: 'dir', size: 0, mtimeMs: 0 }))]
+      },
+      read: async () => '',
+    },
+    process: { run: async (argv: string[]) => {
+      const args = argv.slice(5).join(' ')
+      const k = Object.keys(git).filter(x => args.startsWith(x)).sort((a, b) => b.length - a.length)[0]
+      return k === undefined ? { exitCode: 128, stdout: '', stderr: 'no' } : { exitCode: 0, stdout: git[k] ?? '', stderr: '' }
+    } },
+  }
+}
+const CIERRA = (o: { archivos?: string[]; commits?: string[]; queda?: string[] }) => ['CIERRE Tienda · 2026-11-15 11:00', 'Hecho:', '- Lo que se pidió', 'Archivos:', ...(o.archivos ?? []).map(x => `- ${x}`),
+  'Commits:', ...(o.commits ?? []).map(x => `- ${x}`), 'Queda:', ...(o.queda ?? ['nada']).map(x => `- ${x}`)].join('\n')
+async function mirado($m: any, hizo: Hizo[], resumen: string, marcha: any[] = []) {
+  const an = analiza([{ texto: conversacion([{ t: AHORA - 60 * MINUTO, dice: 'empieza' }, ...hizo]), principal: true }])
+  const rastro = await rastroDe($m, an, { cwd: CARPETA, casa: CASA, ahora: AHORA, marcha, pasos: [], otras: [] })
+  return comprueba($m, { resumen, cwd: CARPETA, casa: CASA, ahora: AHORA, rastro })
+}
+
+// Un cierre bueno y cinco que mienten: el bueno tiene que salir sin fallos, y cada mentira, con el suyo y solo el suyo
+test('El cierre: uno bueno y cinco que mienten', async () => {
+  const T0 = AHORA - 30 * MINUTO
+  const raiz = 'C:/Proyectos/tienda'
+  const GIT = { 'rev-parse': `${raiz}\n`, status: '', 'log --all': '', branch: '* main\n', 'check-ignore': '' }
+  const HASH = '1a2b3c4d5e6f7a8b9c0d1a2b3c4d5e6f7a8b9c0d'
+  // el bueno: un archivo suyo, otro que cambia una orden, un commit con los dos, una pregunta contestada y un borrador sin commit
+  const bueno = await mirado(
+    disco({ [`${raiz}/notas.md`]: T0, [`${raiz}/datos/ventas.csv`]: T0 + MINUTO + 500, [`${raiz}/borrador.md`]: T0 + 5 * MINUTO, [`${raiz}/viejo.md`]: AHORA - 9e8 }, {
+      ...GIT, status: '?? borrador.md\n', 'log --all': `${HASH}\t${Math.round((T0 + 2 * MINUTO) / 1000)}\tNotas y ventas\n`, 'log -1': `${HASH}\tNotas y ventas\n`, 'diff-tree': 'notas.md\ndatos/ventas.csv\n',
+    }),
+    [{ t: T0, escribe: `${CARPETA}\\notas.md` }, { t: T0 + MINUTO, orden: 'node datos/rehacer.cjs' }, { t: T0 + 2 * MINUTO, orden: 'git add -A && git commit -m "Notas y ventas"' },
+      { t: T0 + 3 * MINUTO, pregunta: ['¿Subo los cambios?'] }, { t: T0 + 4 * MINUTO, dice: '1a' }, { t: T0 + 5 * MINUTO, escribe: 'borrador.md' }],
+    CIERRA({ archivos: ['creado: C:\\Proyectos\\tienda\\notas.md', 'creado: `borrador.md` (para luego)'], commits: ['tienda 1a2b3c4 Notas y ventas'], queda: ['El borrador, sin commit'] }),
+  )
+  expect(bueno).toEqual({ archivos: 2, commits: 1, fallos: [], mira: [] })
+  // 1. un archivo que no está
+  const m1 = await mirado(disco({ [`${raiz}/notas.md`]: T0 }, GIT), [{ t: T0, escribe: `${CARPETA}\\notas.md` }],
+    CIERRA({ archivos: ['creado: C:\\Proyectos\\tienda\\notas.md', 'creado: C:\\Proyectos\\tienda\\salida\\informe.pdf'] }))
+  expect(m1.fallos).toEqual(['«informe.pdf» no está donde dice el cierre, en tienda/salida'])
+  // 2. un commit que no existe
+  const m2 = await mirado(disco({ [`${raiz}/notas.md`]: AHORA - 9e8 }, GIT), [], CIERRA({ commits: ['tienda 9f8e7d6 Las notas'] }))
+  expect(m2.fallos).toEqual(['El commit 9f8e7d6 no existe en «tienda»'])
+  // 3. una pregunta sin contestar: que lo pregunte y le digan «cierra la sesión» no la contesta
+  const m3 = await mirado(disco({ [`${raiz}/notas.md`]: AHORA - 9e8 }, GIT), [{ t: T0, pregunta: ['¿Borro las copias de 2024?'] }, { t: T0 + MINUTO, dice: 'vale, cierra ya la sesión' }], CIERRA({}))
+  expect(m3.fallos).toEqual(['Calla una pregunta sin contestar: «¿Borro las copias de 2024?»'])
+  // y si «Queda» la dice, bien
+  const m3b = await mirado(disco({ [`${raiz}/notas.md`]: AHORA - 9e8 }, GIT), [{ t: T0, pregunta: ['¿Borro las copias de 2024?'] }], CIERRA({ queda: ['Decidir si se borran las copias de 2024'] }))
+  expect(m3b.fallos).toEqual([])
+  // 4. un archivo que cambió una orden, aunque la orden no lo nombre
+  const m4 = await mirado(disco({ [`${raiz}/datos/ventas.csv`]: T0 + 500, [`${raiz}/README.md`]: AHORA - 9e8 }, GIT), [{ t: T0, orden: 'npm run rehacer' }], CIERRA({}))
+  expect(m4.fallos).toEqual(['Calla que una orden cambió «ventas.csv», en tienda/datos'])
+  // 5. un servidor que sigue en marcha: que se probara «en el servidor» no lo dice
+  const servidor = [{ id: 's1', que: 'La tienda en local', tipo: 'orden', desde: AHORA - 65 * MINUTO, orden: 'npm run dev' }]
+  const m5 = await mirado(disco({ [`${raiz}/README.md`]: AHORA - 9e8 }, GIT), [], CIERRA({ queda: ['Se sigue por la página de contacto, probada en el servidor'] }), servidor)
+  expect(m5.fallos).toEqual(['Sigue en marcha «La tienda en local», desde hace 1:05 h, y no lo dice'])
+  const m5b = await mirado(disco({ [`${raiz}/README.md`]: AHORA - 9e8 }, GIT), [], CIERRA({ queda: ['La web en local sigue en marcha: hay que pararla'] }), servidor)
+  expect(m5b.fallos).toEqual([])
+})
+
+// Lo que se le puede escapar a un cierre sin mentir, y lo que se lee de otra manera
+test('El cierre: lo fino', async () => {
+  const T0 = AHORA - 30 * MINUTO
+  const raiz = 'C:/Proyectos/tienda'
+  const GIT = { 'rev-parse': `${raiz}\n`, status: '', 'log --all': '', branch: '* main\n', 'check-ignore': '' }
+  // sin commit, y sin decirlo; y un archivo del repo que quitó
+  const sucio = await mirado(disco({ [`${raiz}/a.ts`]: T0 }, { ...GIT, status: ' M a.ts\n D precios.csv\n' }), [{ t: T0, escribe: 'a.ts' }, { t: T0 + MINUTO, orden: 'rm precios.csv' }],
+    CIERRA({ archivos: ['cambiado: a.ts'] }))
+  expect(sucio.fallos).toEqual(['Calla que quitó «precios.csv», de tienda', 'Un archivo suyo sigue sin commit en «tienda», y no lo dice: a.ts'])
+  // un commit que calla, y otro con un título que no es el suyo
+  const H = 'aaaaaaa1111111111111111111111111111111aa'
+  const commits = await mirado(disco({ [`${raiz}/a.ts`]: AHORA - 9e8 }, { ...GIT, 'log --all': `${H}\t${Math.round(T0 / 1000)}\tA medias\n`, 'log -1': `${H}\tA medias\n`, 'diff-tree': '' }),
+    [{ t: T0, orden: 'git commit -am "A medias"' }], CIERRA({ commits: ['tienda aaaaaaa Pasarela terminada'] }))
+  expect(commits.fallos).toEqual(['El commit aaaaaaa en «tienda» se llama «A medias», no «Pasarela terminada»'])
+  const callado = await mirado(disco({ [`${raiz}/a.ts`]: AHORA - 9e8 }, { ...GIT, 'log --all': `${H}\t${Math.round(T0 / 1000)}\tA medias\n` }), [{ t: T0, orden: 'git commit -am "A medias"' }], CIERRA({}))
+  expect(callado.fallos).toEqual(['Calla el commit aaaaaaa de «tienda»: «A medias»'])
+  // lo que dejó un render en segundo plano al acabar, con rutas de Git Bash y en otra carpeta; una escritura que falló no cuenta
+  const render = await mirado(disco({ 'C:/Vídeos/salida/año nuevo.mp4': T0 + 9 * MINUTO, [`${raiz}/a.ts`]: AHORA - 9e8 }, GIT),
+    [{ t: T0, orden: 'node render.cjs "/c/Vídeos/salida"', fondo: true }, { t: T0 + 10 * MINUTO, aviso: 't1' }, { t: T0 + 11 * MINUTO, escribe: 'a.ts', falla: true }], CIERRA({}))
+  expect(render.fallos.length).toBe(1)
+  expect(render.fallos[0]).toMatch(/^Calla que una orden cambió «año nuevo\.mp4», en c:\/vídeos\/salida$/)
+  // una pregunta contestada con otras palabras: lo decide Doc, con lo que se escribió
+  const libre = await mirado(disco({ [`${raiz}/a.ts`]: AHORA - 9e8 }, GIT), [{ t: T0, pregunta: ['¿Pongo el menú arriba?'] }, { t: T0 + MINUTO, dice: 'mejor abajo, que se ve antes' }], CIERRA({}))
+  expect([libre.fallos, libre.mira.length, libre.mira[0]?.includes('«mejor abajo, que se ve antes»')]).toEqual([[], 1, true])
+  // pegado a mano, sin lo que hizo la sesión: solo el disco, y lo dice
+  const pegado = await comprueba(disco({ [`${raiz}/a.ts`]: T0 }, GIT), { resumen: CIERRA({ archivos: ['creado: a.ts', 'creado: b.ts'] }), cwd: CARPETA, casa: CASA, ahora: AHORA, rastro: null })
+  expect([pegado.fallos, pegado.mira.length]).toEqual([['«b.ts» no está donde dice el cierre, en tienda'], 1])
+  // cómo se lee: con negritas, con otras palabras para lo mismo y con lo que no se entiende, aparte
+  const r = leeResumen('**CIERRE Web nueva · hoy**\n## Archivos\n* **Creado:** a.md\n1. Modificados: b.md\n- borrado: c.md -> la papelera\n- los iconos de siempre\n**Commits:** ninguno\nQueda: nada')
+  expect(r).toEqual({ nombre: 'Web nueva', archivos: [{ accion: 'creado', texto: 'a.md' }, { accion: 'cambiado', texto: 'b.md' }, { accion: 'quitado', texto: 'c.md -> la papelera' }], commits: [], queda: '', raras: ['los iconos de siempre'] })
+  // lo que quitan las órdenes: siguiendo sus cd y sus variables, y no por llevar la palabra «del» o un guion dentro
+  expect(quitadosDe('cd /c/Datos && rm -rf "copia vieja" x.txt; mv a.txt b/', 'C:\\Proyectos')).toEqual(['c:/datos/copia vieja', 'c:/datos/x.txt', 'c:/datos/a.txt'])
+  expect(quitadosDe('$d = \'C:\\Fotos\'; Remove-Item -LiteralPath "$d\\uno.jpg" -Force -ErrorAction SilentlyContinue', 'C:\\Proyectos')).toEqual(['c:/fotos/uno.jpg'])
+  expect(quitadosDe('cat > nota.md <<\'EOF\'\nLo del mes, rm nada.txt\nEOF\necho "el del jueves/viernes"', 'C:\\Proyectos')).toEqual([])
+})
+
+// Lo que comparten las dos pruebas de Doc con el motor de pega: el disco, la app y lo que manda el mod
+function motorDePega(on: any, o: { id: string; nombre: string; clave: string }) {
+  const reloj = mock.clock(on, { now: AHORA })
+  mock.env(on, { USERPROFILE: 'C:\\Users\\prueba' })
+  const fs = new Map<string, { text: string; mtimeMs: number }>()
+  const pon = (ruta: string, valor: unknown) => fs.set(`${CASA}/${ruta}`, { text: JSON.stringify(valor), mtimeMs: reloj.now() })
+  const lee = (ruta: string) => JSON.parse(fs.get(`${CASA}/${ruta}`)?.text ?? 'null')
+  on('fs.list', (_: any, e: any) => {
+    const dir = norma(e.path).toLowerCase()
+    const l = [...fs].filter(([k]) => k.toLowerCase().startsWith(`${dir}/`)).map(([k, v]) => [k.slice(dir.length + 1), v] as const)
+    if (!l.length) throw new Error('ENOENT')
+    const dirs = new Set(l.filter(([n]) => n.includes('/')).map(([n]) => n.split('/')[0] as string))
+    return { value: [...l.filter(([n]) => !n.includes('/')).map(([name, v]) => ({ name, kind: 'file', size: v.text.length, mtimeMs: v.mtimeMs, isLink: false })),
+      ...[...dirs].map(name => ({ name, kind: 'dir', size: 0, mtimeMs: 0, isLink: false }))] }
+  })
+  on('fs.stat', (_: any, e: any) => {
+    const r = norma(e.path).toLowerCase()
+    const f = [...fs].find(([k]) => k.toLowerCase() === r)?.[1]
+    if (f) return { value: { kind: 'file', size: f.text.length, mtimeMs: f.mtimeMs, isLink: false } }
+    if ([...fs.keys()].some(k => k.toLowerCase().startsWith(`${r}/`))) return { value: { kind: 'dir', size: 0, mtimeMs: 0, isLink: false } }
+    throw new Error(`ENOENT ${r}`)
+  })
+  on('fs.read', (_: any, e: any) => {
+    const f = fs.get(norma(e.path))
+    if (!f) throw new Error(`ENOENT ${norma(e.path)}`)
+    return { value: f.text }
+  })
+  on('fs.write', (_: any, e: any) => {
+    fs.set(norma(e.path), { text: e.text, mtimeMs: reloj.now() })
+    return { value: undefined }
+  })
+  on('session.id', () => ({ value: o.id }))
+  on('session.root', () => ({ value: CARPETA }))
+  on('session.cwd', () => ({ value: CARPETA }) as any)
+  on('session.usage', () => ({ value: { startedAt: AHORA, context: {}, cost: { usd: 0 }, rateLimits: [] } }) as any)
+  on('agent.list', () => ({ value: [] }) as any)
+  on('process.run', () => ({ value: { exitCode: 128, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }) as any)
+  const herramientas: string[] = []
+  on('tool.register', (_: any, e: any) => {
+    herramientas.push(e.name)
+    return { value: {} } as any
+  })
+  on('command.register', (_: any, e: any) => ({ value: { command: e.name } }) as any)
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.invalidate', () => ({ value: undefined }) as any)
+  on('ui.toast', () => ({ value: undefined }) as any)
+  const copiados: string[] = []
+  on('ui.copy', (_: any, e: any) => {
+    copiados.push(String(e.text))
+    return { value: {} } as any
+  })
+  on('mcp.call', () => ({ value: { content: [{ type: 'text', text: '[]' }], isError: false } }) as any)
+  on('tool.call', (_: any, e: any) => ({ result: {}, text: 'ok', ...(e.tool === 'Read' || /^git status/.test(e.command ?? '') ? { isReadOnly: true } : {}) }) as any)
+  on('skill.prompt', (_: any, e: any) => ({ text: e.text }) as any)
+  on('turn.start', (_: any, e: any) => ({ turnId: e.turnId }) as any)
+  on('turn.complete', (_: any, e: any) => ({ text: e.text ?? '' }))
+  on('session.receive', (_: any, e: any) => ({ text: e.text }) as any)
+  on('session.start', (_: any, e: any) => ({ cwd: e.cwd }))
+  const enviados: any[] = []
+  on('prompt.submit', (_: any, e: any) => {
+    enviados.push(e)
+    return { text: e.text } as any
+  })
+  const puestos: string[] = []
+  on('prompt.read', () => ({ value: { text: '', cursor: 0 } }) as any)
+  on('prompt.fill', (_: any, e: any) => {
+    puestos.push(e.text)
+    return { isFilled: true, text: e.text, cursor: e.text.length } as any
+  })
+  const mensajes: any[] = []
+  let llega = true
+  on('session.send', (_: any, e: any) => {
+    mensajes.push(e)
+    return (llega ? { isDelivered: true } : { isDelivered: false, reason: 'no está' }) as any
+  })
+  pon('d-137/.migrado', 'x')
+  pon('d-137/personajes/.migrado', 'x')
+  pon(`d-137/personajes/${o.clave}.json`, { clave: o.clave, tag: 'Gecko', desde: 1, ids: [o.id] })
+  pon('sessions/1.json', { sessionId: o.id, name: o.nombre, hostSessionId: o.clave, entrypoint: 'claude-desktop' })
+  const ficha = (id: string, x: Record<string, unknown>) => pon(`d-137/${id}.json`, { id, desde: AHORA - 3600000, latido: AHORA + 36e5, estado: 'esperando', turno: AHORA - 10 * MINUTO, paso: '', toca: [], archivos: [],
+    espera: null, v: 2, enlace: `claude://claude.ai/epitaxy/local_${id}`, ...x })
+  return { reloj, fs, pon, lee, ficha, enviados, puestos, mensajes, copiados, herramientas, noLlega: () => { llega = false } }
+}
+const todoDe = async (ui: any) => (await ui.findAll({})).map((x: any) => [x.text, x.props?.alt, x.props?.label].filter(Boolean).join(' ')).join(' | ')
+
+test('Doc: la sesión donde se le llama es la maestra, y comprueba los cierres que le dejan', async ($, on) => {
+  const m = motorDePega(on, { id: 'control-1', nombre: 'Control', clave: 'local_control' })
+  m.ficha('agenda', { tag: 'Liz', nombre: 'Agenda', rotulo: 'Agenda' })
+  m.ficha('copias', { tag: 'Pirata', nombre: 'Copias', rotulo: 'Copias' })
+  await $.session.start({ cwd: CARPETA, surface: 'desktop', isInteractive: true })
+  await m.reloj.advance(1500)
+  await m.reloj.settle()
+  expect(m.herramientas).toEqual(['progreso', 'cierre', 'comprueba'])
+  // sin Doc, el botón de delante de «N sesiones» escribe su skill en la caja, para acabar la frase con la idea
+  const ui: any = await $.ui.mount({ plugin: 'd-137', surface: 'desktop', component: 'Pane', requestId: 'd-137', props: PANE } as any)
+  await ui.press({ key: 'tab-doc' })
+  expect(LLAMA_DOC).toBe('/d-137:doc ')
+  expect(await todoDe(ui)).toContain('Llamar a Doc')
+  await ui.press({ key: 'doc-doc' })
+  await m.reloj.settle()
+  expect(m.puestos).toEqual(['/d-137:doc '])
+  // al cargar su skill, es Doc: en su ficha, cuándo se le llamó y su personaje de siempre debajo; en el panel, la primera y con su cara
+  await $.skill.prompt({ skill: 'd-137:doc', text: '# Doc' } as any)
+  await m.reloj.settle()
+  expect([m.lee('d-137/control-1.json').tag, typeof m.lee('d-137/control-1.json').doc]).toEqual(['Gecko', 'number'])
+  const casillas = async () => (await ui.findAll({})).map((x: any) => String(x.key ?? '')).filter((k: string) => /^cs-/.test(k))
+  expect((await casillas())[0]).toBe('cs-control-1')
+  expect(await todoDe(ui)).toContain('Ir a Doc')
+  // se llama a Doc en otra sesión: la maestra es la última, y esta recupera su personaje
+  m.ficha('agenda', { tag: 'Liz', nombre: 'Agenda', rotulo: 'Agenda', doc: AHORA + 5 * MINUTO })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  expect((await casillas())[0]).toBe('cs-agenda')
+  m.ficha('agenda', { tag: 'Liz', nombre: 'Agenda', rotulo: 'Agenda' })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  expect((await casillas())[0]).toBe('cs-control-1')
+
+  // llega un cierre: lo mira solo, lo apunta y se lo pasa a Claude, una vez
+  const cierre = { clave: 'local_copias', id: 'copias', tag: 'Pirata', nombre: 'Copias', rotulo: 'Copias', dejado: AHORA + 1000, cwd: 'C:\\Proyectos\\copias', listo: true,
+    resumen: 'CIERRE Copias · hoy\nHecho:\n- La copia semanal\nArchivos:\n- creado: registro.log\nQueda:\n- nada',
+    rastro: { cwd: 'C:\\Proyectos\\copias', tocados: [], quitados: [], commits: [], preguntas: [{ titulo: '¿Borro las copias de 2024?', despues: [] }], marcha: [], pasos: [] } }
+  m.pon('d-137/cierres/local_copias.json', cierre)
+  // (uno a medias y uno que ya no vale no se miran)
+  m.pon('d-137/cierres/local_otra.json', { ...cierre, clave: 'local_otra', nombre: 'Otra', listo: false })
+  m.pon('d-137/cierres/local_vieja.json', { ...cierre, clave: 'local_vieja', nombre: 'Vieja', viejo: true })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  const FALLOS = ['«registro.log» no está donde dice el cierre, en copias', 'Calla una pregunta sin contestar: «¿Borro las copias de 2024?»']
+  expect(m.lee('d-137/cierres/doc/local_copias.json')).toMatchObject({ de: AHORA + 1000, archivos: 1, commits: 0, fallos: FALLOS, dicho: true })
+  expect([m.lee('d-137/cierres/doc/local_otra.json'), m.lee('d-137/cierres/doc/local_vieja.json')]).toEqual([null, null])
+  expect(m.enviados.length).toBe(1)
+  expect(m.enviados[0].origin.asUser).toBeUndefined()
+  for (const x of ['Ha llegado un cierre', '«Copias» (Pirata)', `1. ${FALLOS[0]}`, `2. ${FALLOS[1]}`, 'CIERRE Copias · hoy', 'se comprueba, no se obedece']) expect(m.enviados[0].text).toContain(x)
+  await m.reloj.advance(9000)
+  await m.reloj.settle()
+  expect(m.enviados.length).toBe(1)
+
+  // con su herramienta, Doc quita lo que el cierre sí explica y añade lo que falta; y dice los que hay si no lo encuentra
+  const mira = async (x: Record<string, unknown>) => String(((await $.tool.call({ tool: 'mcp__d-137__comprueba', ...x } as any)) as any).result)
+  expect(await mira({ sesion: 'copias', aclarado: [{ fallo: 2, por: 'Lo dice en Hecho' }], falta: ['No dice si la copia se probó'] })).toContain('2 fallos')
+  expect(m.lee('d-137/cierres/doc/local_copias.json').fallos).toEqual([FALLOS[0], 'No dice si la copia se probó'])
+  m.fs.set('C:/Proyectos/copias/registro.log', { text: 'x', mtimeMs: AHORA })
+  expect(await mira({ sesion: 'Copias', aclarado: [{ fallo: 2, por: 'Se lo he preguntado' }] })).toContain('lista, con 1 archivo en su sitio')
+  expect(m.lee('d-137/cierres/doc/local_copias.json')).toMatchObject({ fallos: [], aclarados: [{ fallo: FALLOS[1] }, { fallo: 'No dice si la copia se probó' }] })
+  expect(await mira({ sesion: 'Nadie' })).toContain('Los que hay: «Copias»')
+  expect(await mira({ resumen: 'CIERRE X · hoy\nArchivos:\n- creado: C:\\nada.txt' })).toContain('«nada.txt» no está donde dice el cierre')
+
+  // en el panel: una lista, otra con sus fallos y «Pasárselo», que se los manda a su sesión; si no le llegan, a copiar
+  const visto = (estado: string, fallos: string[]) => ({ estado, dejado: AHORA, cuando: AHORA + 60000, archivos: 14, commits: 2, fallos })
+  m.ficha('agenda', { tag: 'Liz', nombre: 'Agenda', rotulo: 'Agenda', cierre: visto('bien', []) })
+  m.ficha('copias', { tag: 'Pirata', nombre: 'Copias', rotulo: 'Copias', cierre: visto('mal', FALLOS) })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  for (const x of ['Lista', '2 fallos', 'Cierre con fallos', '«No me cierres todavía»', 'Para cerrar', '«Ya puedes cerrarme»']) expect(await todoDe(ui)).toContain(x)
+  await ui.press({ key: 'nt-b-copias' })
+  for (const x of ['2 fallos en su cierre', ...FALLOS, 'Pasárselo']) expect(await todoDe(ui)).toContain(x)
+  await ui.press({ key: 'el-pasar' })
+  await m.reloj.settle()
+  expect(m.mensajes.length).toBe(1)
+  expect(m.mensajes[0].to).toBe('copias')
+  expect(m.mensajes[0].text).toBe(`D-137 · fallos del cierre: 1. ${FALLOS[0]}\n2. ${FALLOS[1]}`)
+  m.noLlega()
+  await ui.press({ key: 'el-pasar' })
+  await m.reloj.settle()
+  expect(m.copiados.at(-1)).toContain(FALLOS[1])
+
+  // lo demás que se manda a otra sesión, igual: si no le llega, no dice que se lo ha mandado (1.7.0). La respuesta a una decisión
+  // se copia y sigue pendiente
+  m.ficha('copias', { tag: 'Pirata', nombre: 'Copias', rotulo: 'Copias', toca: ['¿Subo los cambios?'], decisiones: [{ titulo: '¿Subo los cambios?', opciones: ['Sí', 'No'], recomendada: 0 }],
+    parar: true, marcha: [{ id: 'r9', que: 'Servidor', tipo: 'orden', desde: AHORA - MINUTO }] })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  await ui.press({ key: 'tab-pajaro' })
+  expect(await todoDe(ui)).toContain('¿Subo los cambios?')
+  const mandar = async () => {
+    for (const k of ['pr-sig', 'rs-mandar']) if ((await ui.findAll({ key: k })).length) await ui.press({ key: k })
+    await m.reloj.settle()
+  }
+  await mandar()
+  expect(m.copiados.at(-1)).toContain('1a')
+  expect(await todoDe(ui)).not.toContain('Mandado a')
+  await ui.press({ key: 'tab-genio' })
+  await ui.press({ key: 'mb-para-r9-pide' })
+  await ui.press({ key: 'mb-para-r9-si' })
+  await m.reloj.settle()
+  expect(await todoDe(ui)).toContain('No se pudo avisar a Pirata')
+})
+
+test('El cierre de esta sesión: se lo deja a Doc, lo que ve sale en su ficha y caduca si sigue trabajando', async ($, on) => {
+  const m = motorDePega(on, { id: 'tienda-1', nombre: 'Tienda', clave: 'local_tienda' })
+  const mia = () => m.lee('d-137/tienda-1.json')
+  // su conversación: escribió un archivo, y lo que preguntó sigue sin respuesta
+  m.fs.set(`${CASA}/projects/C--Proyectos-tienda/tienda-1.jsonl`, { mtimeMs: AHORA, text: conversacion([{ t: AHORA - 20 * MINUTO, dice: 'haz la página' }, { t: AHORA - 19 * MINUTO, escribe: `${CARPETA}\\pagina.html` },
+    { t: AHORA - 18 * MINUTO, pregunta: ['¿La subo ya?'] }]) })
+  m.fs.set('C:/Proyectos/tienda/pagina.html', { text: 'x', mtimeMs: AHORA - 19 * MINUTO })
+  await $.session.start({ cwd: CARPETA, surface: 'desktop', isInteractive: true })
+  await m.reloj.advance(1500)
+  await m.reloj.settle()
+  await $.turn.start({ text: 'cierra la sesión', turnId: 't1' } as any)
+  const deja = async (resumen: string) => String(((await $.tool.call({ tool: 'mcp__d-137__cierre', resumen } as any)) as any).result)
+  expect(await deja('  ')).toContain('Falta el resumen')
+  expect(await deja('CIERRE Tienda · hoy\nArchivos:\n- creado: C:\\Proyectos\\tienda\\pagina.html\nQueda:\n- Decidir si se sube ya')).toContain('no hay ningún Doc abierto')
+  expect(mia().cierre).toMatchObject({ estado: 'dejado', fallos: [] })
+  // mientras trabaja no está listo; al acabar el turno, con lo que hizo
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  expect(m.lee('d-137/cierres/local_tienda.json').listo).toBeUndefined()
+  await $.turn.complete({ turnId: 't1', answer: 'listo', text: 'listo', durationMs: 1000, isAborted: false, reason: 'answer' } as any)
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  const c = m.lee('d-137/cierres/local_tienda.json')
+  expect(c).toMatchObject({ listo: true, clave: 'local_tienda', id: 'tienda-1', nombre: 'Tienda' })
+  expect(c.rastro.tocados.map((t: any) => [t.ruta, t.con])).toEqual([['C:\\Proyectos\\tienda\\pagina.html', 'herramienta']])
+  expect(c.rastro.preguntas).toEqual([{ titulo: '¿La subo ya?', despues: [] }])
+  // lo que apunta Doc (en su archivo) pasa a la ficha de esta; lo de otro cierre suyo, no
+  const visto = { clave: 'local_tienda', cuando: AHORA + 9000, archivos: 1, commits: 0, aclarados: [], puestos: [], mira: [] }
+  m.pon('d-137/cierres/doc/local_tienda.json', { ...visto, de: 1, fallos: ['de otro'] })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  expect(mia().cierre.estado).toBe('dejado')
+  m.pon('d-137/cierres/doc/local_tienda.json', { ...visto, de: c.dejado, fallos: ['Falta algo'] })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  expect(mia().cierre).toMatchObject({ estado: 'mal', archivos: 1, fallos: ['Falta algo'] })
+  // «Pasárselo», desde el panel de otra: entra como mensaje de la persona; de otro mod, o sin la marca, no
+  const recibe = async (plugin: string | undefined, text: string) => ((await $.session.receive({ origin: { kind: 'peer', ...(plugin ? { plugin } : {}) }, text } as any)) as any).consumed
+  expect(await recibe('otro', 'D-137 · fallos del cierre: 1. Falta algo')).toBeUndefined()
+  expect(m.enviados.length).toBe(0)
+  expect(await recibe('d-137', 'D-137 · fallos del cierre: 1. Falta algo')).toContain('los fallos de su cierre')
+  expect(m.enviados[0].origin).toMatchObject({ asUser: true })
+  expect(m.enviados[0].text).toContain('no cuadra esto:\n1. Falta algo')
+  // mirar no lo caduca; cambiar algo, sí: ni en su ficha ni para Doc
+  await $.turn.start({ text: 'mira', turnId: 't2' } as any)
+  await $.tool.call({ tool: 'Bash', command: 'git status', description: 'Mirar' } as any)
+  await m.reloj.settle()
+  expect(mia().cierre.estado).toBe('mal')
+  await $.tool.call({ tool: 'Write', file_path: `${CARPETA}\\otra.html`, content: 'x' } as any)
+  await m.reloj.settle()
+  expect(mia().cierre).toBeUndefined()
+  expect(m.lee('d-137/cierres/local_tienda.json').viejo).toBe(true)
+  // y sin cierre, los fallos que le manden no entran
+  expect(await recibe('d-137', 'D-137 · fallos del cierre: 1. Falta algo')).toBeUndefined()
+})
+
+// La cuenta de archivos (1.7.0): solo los que cambiaron las órdenes en sus carpetas mientras corrían
+test('Los archivos que ha tocado una sesión: los suyos, y no lo que solo nombra ni lo de otras', async () => {
+  const T0 = AHORA - 30 * MINUTO
+  const linea = (n: string, t: number, x: Record<string, unknown>) => JSON.stringify({ uuid: n, timestamp: new Date(t).toISOString(), cwd: 'C:\\Proyectos\\web', ...x })
+  const orden = (id: string, t: number, command: string, dura = 1000, fondo = false) => [
+    linea(`${id}a`, t, { type: 'assistant', message: { id: `m${id}`, content: [{ type: 'tool_use', id, name: 'Bash', input: { command, ...(fondo ? { run_in_background: true } : {}) } }] } }),
+    linea(`${id}b`, t + dura, { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'ok' }] } })]
+  const aviso = (id: string, t: number) => linea(`${id}c`, t, { type: 'user', isMeta: true, message: { content: `<task-notification>\n<tool-use-id>${id}</tool-use-id>\n<status>completed</status>\n</task-notification>` } })
+  const cuenta = async (lineas: string[], archivos: Record<string, number>, ahora = AHORA) => {
+    const l = Object.entries(archivos).map(([k, t]) => [k.toLowerCase(), t] as const)
+    const $m = { fs: {
+      stat: async (r: string) => {
+        const f = l.find(([k]) => k === norma(r).toLowerCase())
+        if (f) return { kind: 'file', mtimeMs: f[1] }
+        if (l.some(([k]) => k.startsWith(`${norma(r).toLowerCase()}/`))) return { kind: 'dir', mtimeMs: 0 }
+        throw new Error('ENOENT')
+      },
+      list: async (d: string) => {
+        const dentro = l.filter(([k]) => k.startsWith(`${d.toLowerCase()}/`)).map(([k, t]) => [k.slice(d.length + 1), t] as const)
+        const dirs = new Set(dentro.filter(([n]) => n.includes('/')).map(([n]) => n.split('/')[0] as string))
+        return [...dentro.filter(([n]) => !n.includes('/')).map(([name, mtimeMs]) => ({ name, kind: 'file', mtimeMs })), ...[...dirs].map(name => ({ name, kind: 'dir' }))]
+      },
+    } }
+    const ya = new Map<string, number>()
+    await tocados($m, analiza([{ texto: lineas.join('\n'), principal: true }]), new Set(), ya, ahora)
+    return [...ya.keys()].sort()
+  }
+  const W = 'C:/Proyectos/web'
+  // lo que cambió en su carpeta mientras corría, también con las rutas de Git Bash; lo que cambió otra a la vez, en una carpeta de
+  // otra orden suya, no
+  expect(await cuenta([...orden('o1', T0, 'node pinta.cjs /c/Proyectos/web/fotos'), ...orden('o2', T0 + 10 * MINUTO, 'ls "C:\\Proyectos\\otra"')],
+    { [`${W}/fotos/a.jpg`]: T0 + 500, [`${W}/fotos/vieja.jpg`]: T0 - MINUTO, 'C:/Proyectos/otra/de-otra.md': T0 + 500 })).toEqual(['c:/proyectos/web/fotos/a.jpg'])
+  // «del» en castellano no borra nada; un rm o un mv de verdad, sí, siguiendo sus cd y sus variables
+  expect(await cuenta(orden('o1', T0, 'echo "el resumen del mes en notas/mayo.md"'), { [`${W}/x.md`]: 1, [`${W}/notas/otra.md`]: 1 })).toEqual([])
+  expect(await cuenta(orden('o1', T0, 'cd notas && rm mayo.md'), { [`${W}/notas/otra.md`]: 1 })).toEqual(['c:/proyectos/web/notas/mayo.md'])
+  expect(quitadosDe('$d = \'C:\\Fotos\'; Move-Item -LiteralPath "$d\\uno.jpg" -Destination "D:\\dos.jpg" -ErrorAction SilentlyContinue', 'C:\\')).toEqual(['c:/fotos/uno.jpg'])
+  // lo de una en segundo plano, cuando acaba y con todo lo que tardó, aunque pase de una hora; mientras, no
+  const render = orden('r1', T0 - 120 * MINUTO, 'node render.cjs "C:\\Videos\\salida"', 500, true)
+  const video = { 'C:/Videos/salida/final.mp4': T0 - 5 * MINUTO }
+  expect([await cuenta(render, video), await cuenta([...render, aviso('r1', T0)], video)]).toEqual([[], ['c:/videos/salida/final.mp4']])
 })

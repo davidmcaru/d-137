@@ -3,7 +3,7 @@
 // contexto, la recomendada en verde y «Otra»; el resumen con «Mandar a…»; y los avisos, que no son decisiones pero te
 // tocan. La respuesta va a su sesión, que la recibe como tuya (register.tsx, session.receive)
 import type { RenderElement } from 'claude-code'
-import { nombreTag } from './fichas'
+import { conRotulo, porPersonaje } from './fichas'
 
 import type { Decision, Ficha, Tarea } from '../types'
 import type { Acciones, Datos, El } from './comun'
@@ -45,7 +45,7 @@ export function avisosDe(d: Datos): Aviso[] {
 
 // Qué sesiones te esperan (la que más espera, primero) y cuáles ya tienen tu respuesta
 export function pendientesDe(d: Datos): { pendientes: Ficha[]; mandadas: Ficha[]; resto: Ficha[] } {
-  const todas = [d.yo, ...d.otras].filter((f): f is Ficha => f !== null).sort((x, y) => x.tag.localeCompare(y.tag))
+  const todas = [d.yo, ...d.otras].filter((f): f is Ficha => f !== null).sort(porPersonaje)
   const m = d.ui.mandadas
   const pendientes = todas.filter(f => f.toca.length && !(m[f.id] && m[f.id]!.turno >= f.turno)).sort((x, y) => x.turno - y.turno)
   // lo mandado, con su tick, hasta que esa sesión se pone a trabajar con la respuesta (empieza un turno después de
@@ -144,7 +144,7 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
       <Box flexGrow={1} />
       {pendientes.length
         ? boton(el, 'copiar-todo', { texto: 'Copiar todo', icono: 'copiar' },
-          (ev?: any) => a.copia(pendientes.map(f => `${nombreTag(f.tag)} ${f.rotulo}: ${respuestaDe(d, f)}`).join('\n'), ev?.surface))
+          (ev?: any) => a.copia(pendientes.map(f => `${conRotulo(f)}: ${respuestaDe(d, f)}`).join('\n'), ev?.surface))
         : null}
       {pendientes.length ? boton(el, 'mandar-todo', { texto: 'Mandar todo', icono: 'enviar', tipo: 'azul' }, () => a.mandaTodo()) : null}
     </Box>
