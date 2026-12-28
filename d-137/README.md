@@ -165,8 +165,10 @@ defecto.
   lo que falta lo lee, poco a poco y mientras no trabaja, la que lleva la cuota: las sesiones de antes de instalar el mod
   (sus transcripciones, de las que saca su nombre), las que se cerraron con algo sin guardar y las ya borradas, de las
   que solo queda su registro. Una sesión que sigue de otra ya trae lo de aquella (también su coste, que Claude Code
-  arrastra), así que aquella no cuenta aparte. El coste de cada día es su parte del de la sesión, por lo que pesa, y no
-  lo apuntado por días, que solo recuerda nueve. Las que no llegaron a tener el mod no tienen coste: se estima de lo que
+  arrastra), así que aquella no cuenta aparte, salvo los días de después, si de ella salió otra y siguió trabajando. Los
+  archivos se cuentan otra vez al abrir la sesión o recargar el mod, y suelen salir menos (los que ya no están): los
+  guardados se quedan, y se les suman los de después. El coste de cada día es su parte del de la sesión, por lo que pesa, y
+  no lo apuntado por días, que solo recuerda nueve. Las que no llegaron a tener el mod no tienen coste: se estima de lo que
   pesa lo suyo, a lo que vale en las demás, y lleva «≈». La ficha de Todas y el informe suman de aquí.
 - **Lo hecho, sin caducar** (`d-137/hecho/<id>.json`): lo que acabó cada sesión, con su hora, su personaje y su rótulo,
   para «Lo hecho» por mes, por año y todo, que el registro solo recuerda nueve días. Lo pasa del registro, cada medio

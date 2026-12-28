@@ -702,6 +702,9 @@ const ordenesVistas = new Set<string>()
 const tocadosTodos = new Map<string, number>()
 let analisis: Analisis | null = null
 let miHistorico: Historico | null = null
+// Lo que había guardado al empezar a contar sus archivos (al abrir la sesión, al recargar el mod o tras /clear): a eso se suman
+// los de después (historico.ts). Si aún no tiene nada porque la app la ha reabierto con otro id, lo de la de antes
+let guardadoAntes: Historico | null | undefined
 // (tras /clear, lo que aún lea la conversación de antes no escribe nada: `generacion` cambió mientras; la revisión del
 // 28-nov: sus tokens iban al registro del id nuevo, y su histórico, al del nuevo, contado dos veces)
 async function alDiaSesion($: any, ya = false) {
@@ -749,11 +752,16 @@ async function alDiaSesion($: any, ya = false) {
     })
   }
   if (!analisis || !sigue()) return
-  const base = miHistorico ?? (await leeHistoricos($)).find(h => h.id === id) ?? null
+  if (guardadoAntes === undefined) {
+    const hs = await leeHistoricos($)
+    if (!sigue()) return
+    guardadoAntes = [id, ...l.sigue].map(x => hs.find(h => h.id.toLowerCase() === x.toLowerCase())).find(Boolean) ?? null
+  }
+  const base = miHistorico ?? (guardadoAntes?.id === id ? guardadoAntes : null)
   const nombre = (await read($, ficha))?.nombre
   if (!sigue() || !analisis) return
   miHistorico = historicoDe(base, analisis, miRegistro, {
-    id, nombre, fin: ahora, leido: l.archivos[0]?.mtimeMs, sigue: l.sigue, archivos: tocadosTodos,
+    id, nombre, fin: ahora, leido: l.archivos[0]?.mtimeMs, sigue: l.sigue, archivos: tocadosTodos, antes: guardadoAntes,
   })
   await guardaHistorico($, miHistorico)
   await alDiaHistorico($)
@@ -1736,6 +1744,7 @@ async function reabre($: any) {
   tocadosTodos.clear()
   analisis = null
   miHistorico = null
+  guardadoAntes = undefined
   hito = false
   avisadas = new Set()
   cierrePendiente = null

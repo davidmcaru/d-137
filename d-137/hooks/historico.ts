@@ -28,7 +28,7 @@ function reparte(dias: DiaHistorico[], campo: 'tok' | 'activa' | 'archivos', tot
 // contaba otra vez al reabrir una sesión, y no recuerda más de nueve. Sin ningún coste (una sesión que
 // no llegó a tener el mod), todo a cero: sale al sumar, de lo que pesa
 export function historicoDe(previo: Historico | null, an: Analisis, r: Registro | null, o: {
-  id: string; nombre?: string; fin: number; leido?: number; sigue?: string[]; archivos?: Map<string, number>
+  id: string; nombre?: string; fin: number; leido?: number; sigue?: string[]; archivos?: Map<string, number>; antes?: Historico | null
 }): Historico {
   const dias: Record<string, DiaHistorico> = {}
   const de = (d: string) => dias[d] ?? (dias[d] = { usd: 0, peso: 0, tok: 0, activa: 0, maxT: 0, maxTok: 0, maxPeso: 0, archivos: 0 })
@@ -55,11 +55,18 @@ export function historicoDe(previo: Historico | null, an: Analisis, r: Registro 
     const y = de(d)
     for (const k of NO_BAJAN) y[k] = Math.max(y[k], x[k])
   }
-  // los archivos, en el día en que se tocó cada uno; lo guardado se queda si era más (una transcripción que ya no está)
+  // Los archivos, en el día en que se tocó cada uno. Al abrir la sesión o recargar el mod se cuentan otra vez desde cero, y
+  // suelen salir menos (los que ya no están, los que cambió luego otra): lo que había guardado al empezar a contar (`antes`)
+  // se queda como estaba, salvo que salgan más, y se le suman los de después. Hasta el 28-dic, mandaba lo guardado hasta que
+  // la cuenta lo pasaba, y mientras lo nuevo no sumaba
   const cuando = o.archivos ? [...o.archivos.values()] : Object.values(an.editados)
-  const antes = Object.values(previo?.dias ?? {})
-  if (cuando.length >= suma(antes.map(x => x.archivos))) for (const t of cuando) de(diaDe(t)).archivos += 1
-  else for (const [d, x] of Object.entries(previo?.dias ?? {})) de(d).archivos = x.archivos
+  const antes = o.antes === undefined ? previo : o.antes
+  const hasta = antes?.fin ?? -Infinity
+  const guardados = Object.entries(antes?.dias ?? {})
+  const viejos = cuando.filter(t => t <= hasta)
+  if (viejos.length > Math.round(suma(guardados.map(([, x]) => x.archivos)))) for (const t of viejos) de(diaDe(t)).archivos += 1
+  else for (const [d, x] of guardados) de(d).archivos = x.archivos
+  for (const t of cuando) if (t > hasta) de(diaDe(t)).archivos += 1
   const lista = Object.values(dias)
   if (s) {
     reparte(lista, 'tok', s.tok)
@@ -67,7 +74,7 @@ export function historicoDe(previo: Historico | null, an: Analisis, r: Registro 
     reparte(lista, 'archivos', s.archivos)
   }
   const apuntado = suma(Object.values(r?.dias ?? {}).map(x => x.usd))
-  const coste = Math.max(typeof r?.visto === 'number' ? Math.max(r.visto, r.alto ?? 0) : apuntado, suma(antes.map(x => x.usd)))
+  const coste = Math.max(typeof r?.visto === 'number' ? Math.max(r.visto, r.alto ?? 0) : apuntado, suma(Object.values(previo?.dias ?? {}).map(x => x.usd)))
   const peso = suma(lista.map(x => x.peso))
   for (const x of lista) x.usd = peso > 0 ? (coste * x.peso) / peso : 0
   const inicios = [an.inicio, s?.inicio, previo?.inicio].filter((x): x is number => typeof x === 'number' && x > 0)
@@ -85,11 +92,21 @@ export function historicoDe(previo: Historico | null, an: Analisis, r: Registro 
 
 const costeDe = (h: Historico) => suma(Object.values(h.dias).map(x => x.usd))
 const pesoDe = (h: Historico) => suma(Object.values(h.dias).map(x => x.peso))
-// Las que cuentan: las que gastaron algo, sin las seguidas: una sesión que sigue de otra ya trae lo de aquella, también su
-// coste (la app lo arrastra de una a otra)
+// Las que cuentan: las que gastaron algo. Una que sigue de otra ya trae lo de aquella, también su coste (la app lo arrastra de
+// una a otra), así que la de antes no cuenta aparte, salvo los días posteriores al último que trae la otra: si no la reabrió
+// la app, sino que de ella salió otra, puede seguir trabajando. Hasta el 28-dic no contaba ninguno
 const cuentan = (hs: Historico[]) => {
-  const seguidas = new Set(hs.flatMap(h => h.sigue ?? []))
-  return hs.filter(h => !seguidas.has(h.id.toLowerCase()) && Object.values(h.dias).some(x => x.tok > 0 || x.usd > 0))
+  const trae = new Map<string, string>()
+  for (const h of hs) {
+    const ultimo = Object.keys(h.dias).sort().pop() ?? ''
+    for (const s of h.sigue ?? []) if (ultimo > (trae.get(s) ?? '')) trae.set(s, ultimo)
+  }
+  return hs.map(h => {
+    const hasta = trae.get(h.id.toLowerCase())
+    if (!hasta) return h
+    const [a = 0, m = 1, d = 1] = hasta.split('-').map(Number)
+    return { ...h, inicio: Math.max(h.inicio, new Date(a, m - 1, d + 1).getTime()), dias: Object.fromEntries(Object.entries(h.dias).filter(([x]) => x > hasta)) }
+  }).filter(h => Object.values(h.dias).some(x => x.tok > 0 || x.usd > 0))
 }
 // El tiempo que estuvo abierta dentro de un mes
 function enElMes(desde: number, hasta: number, mes: string) {

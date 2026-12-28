@@ -19,7 +19,7 @@ import { pide } from './hooks/atajos'
 import { CIERRE, LLAMA_DOC, PENDIENTES } from './hooks/doc'
 import { rastroDe } from './hooks/rastro'
 import { idsEnDiscoGuardados, menosUsado, repartoDe } from './hooks/reparto'
-import { esteMes, historicoDe, juntaHechos, mesesDe, totalesDe } from './hooks/historico'
+import { estaSemana, esteMes, historicoDe, juntaHechos, mesesDe, totalesDe } from './hooks/historico'
 import { informeHtml } from './hooks/informe'
 import { AZUL_SUELE, barrasCasillaSvg, colorHora, filaHorasSvg, contada, lineal, porDias } from './hooks/graficas'
 import { aTuRitmo, gastadoHora, linea, siguienteVista, tramos, vertical } from './hooks/semana'
@@ -2261,7 +2261,11 @@ function motorDePega(on: any, o: { id: string; nombre: string; clave: string }) 
   on('command.register', (_: any, e: any) => ({ value: { command: e.name } }) as any)
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.invalidate', () => ({ value: undefined }) as any)
-  on('ui.toast', () => ({ value: undefined }) as any)
+  const flotantes: string[] = []
+  on('ui.toast', (_: any, e: any) => {
+    flotantes.push(String(e.text))
+    return { value: undefined } as any
+  })
   const copiados: string[] = []
   on('ui.copy', (_: any, e: any) => {
     copiados.push(String(e.text))
@@ -2297,7 +2301,7 @@ function motorDePega(on: any, o: { id: string; nombre: string; clave: string }) 
   pon('sessions/1.json', { sessionId: o.id, name: o.nombre, hostSessionId: o.clave, entrypoint: 'claude-desktop' })
   const ficha = (id: string, x: Record<string, unknown>) => pon(`d-137/${id}.json`, { id, desde: AHORA - 3600000, latido: AHORA + 36e5, estado: 'esperando', turno: AHORA - 10 * MINUTO, paso: '', toca: [], archivos: [],
     espera: null, v: 2, enlace: `claude://claude.ai/epitaxy/local_${id}`, ...x })
-  return { reloj, fs, pon, lee, ficha, enviados, puestos, mensajes, copiados, herramientas, noLlega: () => { llega = false } }
+  return { reloj, fs, pon, lee, ficha, enviados, puestos, mensajes, copiados, herramientas, flotantes, noLlega: (si = true) => { llega = !si } }
 }
 const todoDe = async (ui: any) => (await ui.findAll({})).map((x: any) => [x.text, x.props?.alt, x.props?.label].filter(Boolean).join(' ')).join(' | ')
 
@@ -2501,4 +2505,121 @@ test('Los archivos que ha tocado una sesión: los suyos, y no lo que solo nombra
   const render = orden('r1', T0 - 120 * MINUTO, 'node render.cjs "C:\\Videos\\salida"', 500, true)
   const video = { 'C:/Videos/salida/final.mp4': T0 - 5 * MINUTO }
   expect([await cuenta(render, video), await cuenta([...render, aviso('r1', T0)], video)]).toEqual([[], ['c:/videos/salida/final.mp4']])
+})
+
+// La cifra de archivos del mes (1.7.1): al recargar el mod se cuentan desde cero y salen menos, y lo nuevo no sumaba hasta
+// pasar de lo guardado; y una sesión de la que sale otra dejaba de contar
+test('Los archivos del mes: lo guardado se queda, lo nuevo se suma, y la que siguió al salir otra de ella también cuenta', async ($, on) => {
+  const hoy = new Date(AHORA)
+  const dia = (atras: number, h = 9) => new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - atras, h).getTime()
+  const guardado = (id: string, fin: number, dias: [number, number][], sigue: string[] = []): any => ({ id, nombre: id, inicio: dia(10), fin, sigue,
+    dias: Object.fromEntries(dias.map(([atras, archivos]) => [diaDe(dia(atras)), { usd: 1, peso: 1, tok: 1, activa: 0, maxT: 0, maxTok: 0, maxPeso: 0, archivos }])) })
+  const son = (...l: [number, number][]) => l.map(([atras, n]) => [diaDe(dia(atras)), n])
+  const cuenta = (antes: any, ...cuando: number[]) => Object.entries(historicoDe(antes, analiza([]), null,
+    { id: 's', fin: AHORA, archivos: new Map(cuando.map((t, i) => [`${i}`, t])), antes }).dias).map(([d, x]) => [d, x.archivos]).sort()
+  // de los 60 guardados ahora salen 3: siguen los 60, y se les suman los dos de después
+  expect(cuenta(guardado('s', dia(4), [[10, 50], [5, 10]]), dia(10), dia(10), dia(5), dia(3), dia(0))).toEqual(son([10, 50], [5, 10], [3, 1], [0, 1]))
+  // si salen más de los que había, los que salen; si los mismos, cada uno donde se guardó; y sin nada guardado, todos
+  expect(cuenta(guardado('s', dia(4), [[5, 1]]), dia(10), dia(5), dia(3))).toEqual(son([10, 1], [5, 1], [3, 1]))
+  expect(cuenta(guardado('s', dia(4), [[10, 2]]), dia(10), dia(5))).toEqual(son([10, 2]))
+  expect(cuenta(null, dia(5), dia(3))).toEqual(son([5, 1], [3, 1]))
+
+  // de una sesión salió otra, que se cerró hace cinco días, y la primera siguió: lo de hasta entonces lo trae la otra, y lo de después
+  // cuenta en la suya. La que la app reabre con otro id cuenta una vez, como siempre
+  const dos = [guardado('s', AHORA, [[10, 5], [5, 7], [3, 4]]), guardado('f', dia(5), [[10, 5], [5, 2]], ['s'])]
+  const m1 = esteMes(dos, AHORA, new Set(['s']))
+  expect([m1.n, m1.usd, m1.archivos, m1.abierta]).toEqual([2, 3, 11, dia(5) - dia(10) + AHORA - dia(4, 0)])
+  expect(estaSemana(dos, [], dia(4, 0), AHORA, new Set()).archivos).toBe(4)
+  const m2 = esteMes([guardado('s', dia(5), [[10, 5], [5, 7]]), guardado('f', AHORA, [[10, 5], [5, 7], [0, 1]], ['s'])], AHORA, new Set())
+  expect([m2.n, m2.usd, m2.archivos]).toEqual([1, 3, 13])
+
+  // en marcha: 60 guardados, y en su conversación, uno de entonces y uno de después
+  const [A, B, C] = [1, 2, 3].map(n => `${String(n).repeat(8)}-0000-4000-8000-00000000000${n}`) as [string, string, string]
+  const yo = { id: A, nombre: 'Tienda', clave: 'local_tienda' }
+  const m = motorDePega(on, yo)
+  on('session.end', (_: any, e: any) => ({ sessionId: e.sessionId }) as any)
+  const escribe = (n: string, t: number) => JSON.stringify({ type: 'assistant', uuid: n, timestamp: new Date(t).toISOString(), cwd: CARPETA,
+    message: { id: n, content: [{ type: 'tool_use', id: n, name: 'Write', input: { file_path: `${n}.md` } }] } })
+  const conversa = (id: string, ...lineas: string[]) => m.fs.set(`${CASA}/projects/p/${id}.jsonl`, { text: lineas.join('\n'), mtimeMs: AHORA })
+  const archivos = (id: string) => Object.values(m.lee(`d-137/historico/${id}.json`)?.dias ?? {}).reduce((s: number, x: any) => s + x.archivos, 0)
+  m.pon(`d-137/historico/${A}.json`, guardado(A, dia(4), [[10, 50], [5, 10]]))
+  const suya = [escribe('uno', dia(10)), escribe('dos', dia(3))]
+  conversa(A, ...suya)
+  await $.session.start({ cwd: CARPETA, surface: 'desktop', isInteractive: true })
+  await m.reloj.advance(1500)
+  await m.reloj.settle()
+  expect(archivos(A)).toBe(61)
+  // en cada turno, los que toca; uno que ya había tocado, no
+  for (const [i, n] of [[1, 'tres'], [2, 'dos']] as const) {
+    await $.turn.start({ text: 'sigue', turnId: `t${i}` } as any)
+    suya.push(escribe(n, AHORA + 600 + i * 1000).replace(`"uuid":"${n}"`, `"uuid":"${n}${i}"`))
+    conversa(A, ...suya)
+    await m.reloj.advance(1000)
+    await m.reloj.settle()
+    await $.turn.complete({ turnId: `t${i}`, answer: 'listo', text: 'listo', durationMs: 1000, isAborted: false, reason: 'answer' } as any)
+    await m.reloj.advance(100)
+    await m.reloj.settle()
+    expect(archivos(A)).toBe(62)
+  }
+  // tras /clear, la conversación nueva empieza de cero; y si sigue de otra (la app la ha reabierto con otro id), con lo que tenía aquella
+  const cambia = async (a: string, ...lineas: string[]) => {
+    await $.session.end({ reason: 'clear', sessionId: yo.id, resume: {} } as any)
+    yo.id = a
+    conversa(a, ...lineas)
+    await m.reloj.advance(3500)
+    await m.reloj.settle()
+  }
+  await cambia(B, escribe('cuatro', AHORA + 4000))
+  expect([archivos(A), archivos(B)]).toEqual([62, 1])
+  await cambia(C, JSON.stringify({ type: 'user', uuid: 'r', isCompactSummary: true, timestamp: new Date(AHORA).toISOString(),
+    message: { content: `If you need specific details, read the full transcript at: C:\\Users\\prueba\\.claude\\projects\\p\\${A}.jsonl` } }), escribe('cinco', AHORA + 8000))
+  expect([archivos(A), archivos(C)]).toEqual([62, 63])
+})
+
+// El aviso que no llega (27-dic), en los dos sitios que faltaban: el freno y «Avisar»
+test('El freno y «Avisar»: si el aviso no llega, lo dicen, y el freno lo vuelve a intentar', async ($, on) => {
+  const m = motorDePega(on, { id: 'menu', nombre: 'Menú', clave: 'local_menu' })
+  const RUTA = 'C:/Proyectos/tienda/menu.css'
+  const ocupada = { tag: 'Pirata', nombre: 'Copias', rotulo: 'Copias', estado: 'trabajando', archivos: [{ ruta: RUTA.toLowerCase(), desde: AHORA }] }
+  m.ficha('copias', ocupada)
+  await $.session.start({ cwd: 'C:/Proyectos/tienda', surface: 'desktop', isInteractive: true })
+  await m.reloj.advance(1500)
+  await m.reloj.settle()
+  await $.turn.start({ text: 'cambia el menú', turnId: 't1' } as any)
+  const escribe = async () => String(((await $.tool.call({ tool: 'Write', file_path: RUTA, content: 'x' } as any)) as any).deny ?? 'pasa')
+  // no le llega: lo dice, y no la da por avisada
+  m.noLlega()
+  expect(await escribe()).toContain('no he podido avisarle de que esperas')
+  expect(m.mensajes.length).toBe(1)
+  expect(m.mensajes[0].text).toContain('quiere escribir en')
+  // la vez siguiente lo vuelve a intentar; cuando le llega, lo dice y ya no insiste
+  m.noLlega(false)
+  expect(await escribe()).toContain('ya le he avisado de que esperas')
+  expect(await escribe()).toContain('ya le he avisado de que esperas')
+  expect(m.mensajes.length).toBe(2)
+
+  // «Avisar», en el panel, de una que espera a otra
+  m.ficha('agenda', { tag: 'Liz', nombre: 'Agenda', rotulo: 'Agenda', estado: 'trabajando', espera: { ruta: 'C:/Proyectos/tienda/pie.css', de: 'Pirata', deId: 'copias', desde: AHORA } })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  const ui: any = await $.ui.mount({ plugin: 'd-137', surface: 'desktop', component: 'Pane', requestId: 'd-137', props: PANE } as any)
+  await ui.press({ key: 'tab-doc' })
+  const avisa = async () => {
+    await ui.press({ key: 'nt-b-agenda' })
+    await m.reloj.advance(10)
+    await m.reloj.settle()
+    return todoDe(ui)
+  }
+  m.noLlega()
+  expect(await avisa()).not.toContain('Avisado')
+  expect(m.flotantes.at(-1)).toBe('No se pudo avisar a Pirata.')
+  m.noLlega(false)
+  expect(await avisa()).toContain('Avisado')
+  expect(m.mensajes.length).toBe(4)
+
+  // y cuando la otra acaba, deja escribir
+  m.ficha('copias', { ...ocupada, estado: 'esperando', archivos: [] })
+  await m.reloj.advance(3000)
+  await m.reloj.settle()
+  expect(await escribe()).toBe('pasa')
 })
