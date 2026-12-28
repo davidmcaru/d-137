@@ -283,8 +283,9 @@ let antes: Map<string, { estado: string; toca: number }> | null = null
 let hito = false
 // Las órdenes de deshacer que el freno ya avisó en este turno: si Claude la repite tras comprobarlo, pasa
 let avisadas = new Set<string>()
-// Cuándo vio el panel por primera vez cada agente en segundo plano
+// Cuándo vio el panel por primera vez cada agente que corre, y cómo acaban: lo demás (running, pending, waiting, idle) es seguir vivo
 const vistosAgentes = new Map<string, number>()
+const ACABADOS = ['completed', 'failed', 'killed']
 // Los archivos del repo cambiados sin commit (para «En el mismo repo») y lo escrito en «Otra» de Decisión (sin redibujar
 // a cada tecla)
 let cambiados: string[] = []
@@ -1111,19 +1112,27 @@ async function alDiaMarcha($: any) {
     if (linea !== t.linea) cambio = true
     nueva.push(linea === t.linea ? t : { ...t, linea })
   }
+  // Un agente corre mientras no acabe, también el que espera a otro. Que ha acabado lo dice la lista, o que ya no esté en ella: a los
+  // que la sesión esperaba, Claude Code los quita al momento (hasta el 28-dic se quedaban en marcha para siempre)
   try {
-    for (const g of (await $.agent.list()) as { id: string; description: string; status: string }[]) {
-      const vivo = g.status === 'running' || g.status === 'pending'
+    const agentes = new Map(((await $.agent.list()) as { id: string; description: string; status: string }[]).map(g => [g.id, g]))
+    const como = (id: string) => agentes.get(id)?.status ?? 'completed'
+    for (const g of agentes.values()) {
+      if (ACABADOS.includes(g.status)) continue
       const i = nueva.findIndex(t => t.id === g.id)
-      const suya = nueva[i]
-      if (vivo && !suya) {
-        if (!vistosAgentes.has(g.id)) vistosAgentes.set(g.id, ahora)
-        nueva.push({ id: g.id, que: g.description || 'Agente', tipo: 'agente', desde: vistosAgentes.get(g.id) ?? ahora })
-        cambio = true
-      } else if (!vivo && suya && !suya.fin) {
-        nueva[i] = { ...suya, fin: ahora, estado: g.status }
-        cambio = true
-      }
+      if (!vistosAgentes.has(g.id)) vistosAgentes.set(g.id, ahora)
+      if (i >= 0 && !nueva[i]?.fin) continue
+      const t: Tarea = { id: g.id, que: g.description || 'Agente', tipo: 'agente', desde: vistosAgentes.get(g.id) ?? ahora }
+      // si ya había acabado, un mensaje lo ha vuelto a poner en marcha: con el mismo id, y desde ahora
+      if (i < 0) nueva.push(t)
+      else nueva[i] = { ...t, desde: ahora }
+      cambio = true
+    }
+    for (const t of nueva.filter(t => t.tipo === 'agente' && !t.fin && ACABADOS.includes(como(t.id)))) {
+      // el que acabó sin que lo viera este mod (antes de recargarlo) no se sabe cuándo fue: se quita sin más
+      const visto = vistosAgentes.delete(t.id) || agentes.has(t.id)
+      nueva.splice(nueva.indexOf(t), 1, ...(visto ? [{ ...t, fin: ahora, estado: como(t.id) }] : []))
+      cambio = true
     }
   } catch {
     // sin lista de agentes
@@ -1186,6 +1195,8 @@ async function acabaCierre($: any) {
   acabandoCierre = true
   try {
     await alDiaSesion($, true)
+    // lo que sigue en marcha, ahora: un agente que acaba de acabar no cuenta
+    await alDiaMarcha($)
     const pasosSin = vistaPasos(await read($, plan), await read($, pasos), false).filter(p => p.estado !== 'hecho').map(p => p.texto)
     const rastro = analisis ? await rastroDe($, analisis, {
       cwd: c.cwd, casa: await casa($), ahora: await $.clock.now(), marcha: await read($, marcha), pasos: pasosSin, otras: await read($, otras),
@@ -2248,8 +2259,10 @@ export const register: Register = (on, opciones) => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     // (la terminal no pinta dibujos: su Svg deja un hueco, y sin él cada pieza sabe dibujarse con letras)
     const el = e.surface === 'terminal' ? { ...$.ui.resolve(e), Svg: undefined } : $.ui.resolve(e)
-    TOQUES.clear()
     const d = await datos($, Math.max(36, e.props.bodyColumns ?? 56), e.surface)
+    // lo que hace cada zona, vaciado justo antes de volver a apuntarlo: vaciándolo antes de leer los datos, el clic que caía en ese rato se
+    // perdía (hasta el 28-dic)
+    TOQUES.clear()
 
     return panel(el, d, acciones($), cambiados)
   })

@@ -64,7 +64,8 @@ export function toque(el: El, key: string, alPulsar: () => void): RenderElement 
   TOQUES.set(key, alPulsar)
   return (
     <Box key={`${key}-toque`} position="absolute" top={0} left={0} right={0} bottom={0}>
-      <Client key={`${key}-t`} module="./toque.tsx" props={{ id: key }} width="100%" height="100%" />
+      {/* (la terminal, sin Svg, mide bien su «100%») */}
+      <Client key={`${key}-t`} module="./toque.tsx" props={{ id: key, alta: !!el.Svg }} width="100%" height="100%" />
     </Box>
   )
 }

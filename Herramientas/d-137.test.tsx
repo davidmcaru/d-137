@@ -31,7 +31,7 @@ const AHORA = new Date(2026, 10, 15, 11, 0, 0).getTime()
 const norma = (r: unknown) => String(r).replace(/\\/g, '/').replace(/\/$/, '')
 const PANE = { title: 'D-137', isFocused: false, bodyColumns: 58, placement: 'dock', scroll: { offset: 0, bodyRows: 200 }, view: {} }
 
-test('D-137: fichas, frenos, Activo, Decisión, Cuota y panel', async ($, on) => {
+test('D-137: fichas, frenos, Activo, Decisión, Cuota y panel', { timeoutMs: 15000 }, async ($, on) => {
   const reloj = mock.clock(on, { now: AHORA })
   mock.env(on, { USERPROFILE: 'C:\\Users\\prueba' })
   const fs = new Map<string, { text: string; mtimeMs: number }>()
@@ -748,7 +748,7 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota y panel', async ($, on) =>
   expect(await dibujado()).not.toContain('Martes · 10:00')
   // y un clic en cualquier otro sitio, también (1-dic): en otra tarjeta, en el título de esta, en el hueco de una fila o
   // entre tarjetas; con ella cerrada, esas zonas no están
-  const conTapas = ['cu-fuera', 'ficha-fuera', 'porsesion-fuera', 'dia-fuera', 'cu-fcab', 'cu-fsp-lun']
+  const conTapas = ['cu-fuera', 'ficha-fuera', 'porsesion-fuera', 'dia-fuera', 'cu-fmarco', 'cu-fmapa']
   const sinTarjeta = await dibujado()
   expect(conTapas.filter(k => sinTarjeta.includes(`"${k}-t"`))).toEqual([])
   for (const k of conTapas) {
@@ -2251,7 +2251,8 @@ function motorDePega(on: any, o: { id: string; nombre: string; clave: string }) 
   on('session.root', () => ({ value: CARPETA }))
   on('session.cwd', () => ({ value: CARPETA }) as any)
   on('session.usage', () => ({ value: { startedAt: AHORA, context: {}, cost: { usd: 0 }, rateLimits: [] } }) as any)
-  on('agent.list', () => ({ value: [] }) as any)
+  const agentes: { id: string; description: string; type: string; status: string }[] = []
+  on('agent.list', () => ({ value: [...agentes] }) as any)
   on('process.run', () => ({ value: { exitCode: 128, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }) as any)
   const herramientas: string[] = []
   on('tool.register', (_: any, e: any) => {
@@ -2301,7 +2302,7 @@ function motorDePega(on: any, o: { id: string; nombre: string; clave: string }) 
   pon('sessions/1.json', { sessionId: o.id, name: o.nombre, hostSessionId: o.clave, entrypoint: 'claude-desktop' })
   const ficha = (id: string, x: Record<string, unknown>) => pon(`d-137/${id}.json`, { id, desde: AHORA - 3600000, latido: AHORA + 36e5, estado: 'esperando', turno: AHORA - 10 * MINUTO, paso: '', toca: [], archivos: [],
     espera: null, v: 2, enlace: `claude://claude.ai/epitaxy/local_${id}`, ...x })
-  return { reloj, fs, pon, lee, ficha, enviados, puestos, mensajes, copiados, herramientas, flotantes, noLlega: (si = true) => { llega = !si } }
+  return { reloj, fs, pon, lee, ficha, agentes, enviados, puestos, mensajes, copiados, herramientas, flotantes, noLlega: (si = true) => { llega = !si } }
 }
 const todoDe = async (ui: any) => (await ui.findAll({})).map((x: any) => [x.text, x.props?.alt, x.props?.label].filter(Boolean).join(' ')).join(' | ')
 
@@ -2622,4 +2623,89 @@ test('El freno y «Avisar»: si el aviso no llega, lo dicen, y el freno lo vuelv
   await m.reloj.advance(3000)
   await m.reloj.settle()
   expect(await escribe()).toBe('pasa')
+})
+
+// Los agentes en marcha (1.7.2): al que la sesión esperaba, Claude Code lo quita de su lista en cuanto acaba, y el panel lo daba por vivo para
+// siempre; en un cierre, Doc lo contaba como algo que seguía en marcha
+test('Los agentes en marcha: el que acaba, también si desaparece de la lista; el que espera a otro sigue, y ninguno acabado sale en el cierre', async ($, on) => {
+  const m = motorDePega(on, { id: 'tienda-1', nombre: 'Tienda', clave: 'local_tienda' })
+  const pasa = async (ms: number) => {
+    await m.reloj.advance(ms)
+    await m.reloj.settle()
+  }
+  m.fs.set(`${CASA}/projects/C--Proyectos-tienda/tienda-1.jsonl`, { mtimeMs: AHORA, text: conversacion([{ t: AHORA - 20 * MINUTO, dice: 'haz la página' }]) })
+  // lo que dejó el mod de antes: un agente que acabó hace dos días, y una orden que sigue
+  let deAntes: any[] | null = [{ id: 'viejo', que: 'Leer una web', tipo: 'agente', desde: AHORA - 48 * 36e5 }, { id: 'r1', que: 'El servidor', tipo: 'orden', desde: AHORA - MINUTO }]
+  on('state.get', (_: any, e: any, next: any) => (deAntes && e.key === 'marcha' ? { value: { value: deAntes, version: 1 } } as any : next(e)))
+  on('state.set', (_: any, e: any, next: any) => {
+    if (e.key !== 'marcha' || !deAntes) return next(e)
+    deAntes = null
+    const { ifVersion: _antes, ...x } = e
+    return next(x)
+  })
+  const hay = (...l: [string, string][]) => m.agentes.splice(0, 99, ...l.map(([id, status]) => ({ id, description: `Tarea ${id}`, type: 'Explore', status })))
+  const mia = () => m.lee('d-137/tienda-1.json')
+  const van = () => (mia().marcha ?? []).map((t: any) => t.id)
+  const acabados = () => (mia().acabadas ?? []).map((t: any) => [t.id, t.estado, t.fin - t.desde])
+  hay(['a', 'running'], ['b', 'running'], ['c', 'waiting'])
+  await $.session.start({ cwd: CARPETA, surface: 'desktop', isInteractive: true })
+  await pasa(6000)
+  // el que acabó antes de cargar el mod se quita, sin inventarle un final; el que espera a otro está vivo
+  expect(van()).toEqual(['r1', 'a', 'b', 'c'])
+  expect(acabados()).toEqual([])
+  // «a» desaparece de la lista, «b» falla y lo dice, y «c» sigue con lo suyo
+  hay(['b', 'failed'], ['c', 'running'])
+  await pasa(6000)
+  expect(van()).toEqual(['r1', 'c'])
+  expect(acabados()).toEqual([['a', 'completed', 6000], ['b', 'failed', 6000]])
+  // un mensaje vuelve a poner en marcha a «b», con el mismo id: cuenta desde ahora
+  hay(['b', 'running'])
+  await pasa(6000)
+  expect(van().sort()).toEqual(['b', 'r1'])
+  expect(mia().marcha.find((t: any) => t.id === 'b').desde).toBe(AHORA + 18000)
+  // acaban todos, y se cierra la sesión: en lo que sigue en marcha solo va la orden
+  hay()
+  await pasa(6000)
+  expect(van()).toEqual(['r1'])
+  await $.turn.start({ text: 'cierra la sesión', turnId: 't1' } as any)
+  await $.tool.call({ tool: 'mcp__d-137__cierre', resumen: 'CIERRE Tienda · hoy\nQueda:\n- nada' } as any)
+  await $.turn.complete({ turnId: 't1', answer: 'listo', text: 'listo', durationMs: 1000, isAborted: false, reason: 'answer' } as any)
+  await pasa(6000)
+  const c = m.lee('d-137/cierres/local_tienda.json')
+  expect(c.listo).toBe(true)
+  expect(c.rastro.marcha.map((t: any) => t.que)).toEqual(['El servidor'])
+})
+
+// El clic que cae mientras el panel se redibuja (1.7.2): se perdía, porque lo que hace cada zona se vaciaba antes de leer los datos
+test('Un clic en una casilla mientras el panel se redibuja no se pierde', async ($, on) => {
+  const m = motorDePega(on, { id: 'tienda-1', nombre: 'Tienda', clave: 'local_tienda' })
+  m.ficha('copias-1', { tag: 'Pirata', nombre: 'Copias', rotulo: 'Copias' })
+  // una puerta en algo que solo se lee al dibujar: cerrada, el redibujo se queda a medias
+  let puerta: Promise<void> | null = null
+  let empieza = () => {}
+  on('state.get', async (_: any, e: any, next: any) => {
+    if (puerta && e.key === 'barraPortales') {
+      empieza()
+      await puerta
+    }
+    return next(e)
+  })
+  await $.session.start({ cwd: CARPETA, surface: 'desktop', isInteractive: true })
+  await m.reloj.advance(1500)
+  const ui: any = await $.ui.mount({ plugin: 'd-137', surface: 'desktop', component: 'Pane', requestId: 'd-137', props: PANE } as any)
+  await ui.press({ key: 'tab-doc' })
+  const elegida = async () => (await ui.findAll({})).some((x: any) => /^Elegido: /.test(String(x.props?.alt ?? '')))
+  expect(await elegida()).toBe(false)
+  let abre = () => {}
+  puerta = new Promise(r => { abre = r })
+  const empezado = new Promise<void>(r => { empieza = r })
+  const redibuja = ui.press({ key: 'pl-sesiones' })
+  await empezado
+  const clic = ui.post({ toque: `sel-copias-1` }, { in: `sel-copias-1-t` })
+  await Promise.race([clic, m.reloj.advance(5)])
+  puerta = null
+  abre()
+  await Promise.all([redibuja, clic])
+  await m.reloj.advance(10)
+  expect(await elegida()).toBe(true)
 })

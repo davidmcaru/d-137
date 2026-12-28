@@ -192,9 +192,9 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
   }
   const filasC = hayHoras ? horasDe(g, d.ahora, abiertoC, modo, semC) : []
   // Con la tarjeta de una casilla abierta, un clic en cualquier otro sitio la quita (1-dic): una zona encima de cada una de
-  // las otras tarjetas (ese clic solo la quita), del título de esta y de lo de alrededor de las casillas (mapaHoras), y
-  // otra debajo de todo, para los huecos. Los botones la quitan como siempre (ui.press, en register.tsx), y otra casilla
-  // la cambia por la suya
+  // las otras tarjetas (ese clic solo la quita), del fondo de esta (sus huecos, sus bordes y su título) y del mapa
+  // (mapaHoras), y otra debajo de todo, para lo de entre tarjetas. Sus botones, encima de ese fondo, hacen lo suyo, y otra
+  // casilla la cambia por la suya
   const conTarjeta = !!d.ui.horaSel && filasC.some(f => f.id === d.ui.horaSel?.fila)
   const quita = () => a.ui('horaSel', null)
   const tapa = (key: string, t: RenderElement): RenderElement => (conTarjeta ? (
@@ -207,10 +207,10 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
   const MODOS_CU: [ModoHoras, string][] = [['historico', 'Histórico'], ['ano', 'Año'], ['mes', 'Mes'], ['semana', 'Semana']]
   const cuando = tarjeta(el, 'cuando', [
     cabecera(el, {
-      key: 'cu-cab', icono: 'calendario', titulo: 'Cuándo lo usas', tapa: conTarjeta ? toque(el, 'cu-fcab', quita) : null,
+      key: 'cu-cab', icono: 'calendario', titulo: 'Cuándo lo usas', encima: conTarjeta,
       cols: d.cols, anchoDerecha: anchoFiltros(MODOS_CU.map(([, texto]) => ({ texto }))),
       derecha: (
-        <Box key="cu-modo" flexDirection="row" flexWrap="wrap" gap="xs">
+        <Box key="cu-modo" flexDirection="row" flexWrap="wrap" gap="xs" position={conTarjeta ? 'relative' : undefined}>
           {MODOS_CU.map(([k, texto]) =>
             filtro(el, `cu-${k}`, { texto, activo: modo === k, color: modo === k ? T.acento : undefined }, () => a.ui('cuandoModo', k)))}
         </Box>
@@ -219,7 +219,7 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
     }),
     ...(hayHoras ? mapaHoras(el, d, a, filasC, modo, semC)
       : [<Text key="cu-nada" size="footnote" color={T.t3} wrap="wrap">Se va llenando hora a hora desde hoy.</Text>]),
-  ])
+  ], { detras: conTarjeta ? toque(el, 'cu-fmarco', quita) : null })
 
   return [...(conTarjeta ? [toque(el, 'cu-fuera', quita)] : []).filter((x): x is RenderElement => x !== null),
     tapa('ficha', cabeza), tapa('porsesion', porSes), cuando, tapa('dia', loHecho(el, d, a, todas))]
@@ -270,8 +270,8 @@ function mapaHoras(el: El, d: Datos, a: Acciones, filas: FilaHoras[], modo: Modo
   const iSel = d.ui.horaSel ? filas.findIndex(f => f.id === d.ui.horaSel?.fila) : -1
   const sel = iSel >= 0 ? d.ui.horaSel ?? null : null
   const n1 = (v: number) => (Math.round(v * 10) / 10).toFixed(1).replace('.', ',')
-  // con la tarjeta abierta, lo de alrededor de las casillas (el nombre, el hueco, la cifra, las horas y la escala) la quita;
-  // las casillas siguen pulsándose, y cambian la tarjeta por la suya
+  // con la tarjeta abierta, lo de alrededor de las casillas (el nombre, la cifra, las horas, la escala y, con una zona detrás de
+  // todo, los huecos) la quita; las casillas siguen pulsándose, y cambian la tarjeta por la suya
   const fuera = (key: string) => (sel ? toque(el, key, () => a.ui('horaSel', null)) : null)
   const nombreF = (f: FilaHoras) => (
     <Box width={etiqueta} flexShrink={0} position="relative">
@@ -286,7 +286,7 @@ function mapaHoras(el: El, d: Datos, a: Acciones, filas: FilaHoras[], modo: Modo
       {f.valores || f.toca ? zonaMapa(el, `cu-z-${f.id}`, f.id) : null}
     </Box>
   )
-  const huecoF = (f: FilaHoras) => <Box flexGrow={1} {...(sel ? { height: 1, position: 'relative' as const } : {})}>{fuera(`cu-fsp-${f.id}`)}</Box>
+  const HUECO_F = <Box flexGrow={1} />
   const cifraF = (f: FilaHoras) => (
     <Box width={TOTAL} flexShrink={0} flexDirection="row" justifyContent="flex-end" position="relative">
       {f.valores ? <Text size="caption" weight="bold" color={f.fuerte ? CIAN : T.t1} tabular>{`${n1(f.valores.reduce((s, x) => s + x, 0))} %`}</Text> : null}
@@ -295,12 +295,12 @@ function mapaHoras(el: El, d: Datos, a: Acciones, filas: FilaHoras[], modo: Modo
   )
   const fila = (f: FilaHoras) => (forma === 'dos' ? (
     <Box key={`cu-f-${f.id}`} flexDirection="column" gap="xs">
-      <Box flexDirection="row" alignItems="center" gap="xs">{nombreF(f)}{huecoF(f)}{cifraF(f)}</Box>
+      <Box flexDirection="row" alignItems="center" gap="xs">{nombreF(f)}{HUECO_F}{cifraF(f)}</Box>
       <Box flexDirection="row">{casillasF(f)}</Box>
     </Box>
   ) : (
     <Box key={`cu-f-${f.id}`} flexDirection="row" alignItems="center" gap={hueco} {...margen}>
-      {nombreF(f)}{casillasF(f)}{huecoF(f)}{cifraF(f)}
+      {nombreF(f)}{casillasF(f)}{HUECO_F}{cifraF(f)}
     </Box>
   ))
   const eje = (
@@ -392,7 +392,7 @@ function mapaHoras(el: El, d: Datos, a: Acciones, filas: FilaHoras[], modo: Modo
       </Box>,
     )
   }
-  return [<Box key="cu-mapa" flexDirection="column" gap="xs" position="relative">{[...filas.map(fila), eje, escala, ritmoT, ...capas]}</Box>]
+  return [<Box key="cu-mapa" flexDirection="column" gap="xs" position="relative">{[fuera('cu-fmapa'), ...filas.map(fila), eje, escala, ritmoT, ...capas]}</Box>]
 }
 
 // Lo hecho (antes «El día»; 28-nov: «lo mismo ahí, o poner dos botones, uno de día y otro histórico»): lo que

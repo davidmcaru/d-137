@@ -90,7 +90,7 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   pulsada abre su tarjeta, con esa hora y el día entero en semana, mes, año e histórico (en una hora que aún no ha
   llegado, lo que te toca y, con una raya azul, lo que sueles gastar a esa hora), que otra casilla cambia por la suya,
   que se recorre con las flechas (izquierda y derecha, la hora; arriba y abajo, el día, dando la vuelta) y que se quita
-  con su equis o con un clic en cualquier otro sitio del panel. Y «Lo hecho»: lo que acabó esta sesión o todas, de hoy, de esta semana, de
+  con su equis o con un clic en cualquier otro sitio del panel, también en sus huecos y en sus bordes. Y «Lo hecho»: lo que acabó esta sesión o todas, de hoy, de esta semana, de
   este mes, de este año o todo.
 
 **La recarga.** Cuando «Mods», un botón de la barra, lo pide desde otra sesión, el panel deja `/reload-plugins` escrito en la
@@ -248,7 +248,9 @@ defecto.
   `git status` qué está cambiado sin commit en ese repo; si algo de eso lo tocó otra sesión abierta, para la orden una
   vez y dice qué y de quién. Si Claude la repite en el mismo turno, tras comprobarlo, pasa.
 - **Lo que sigue en marcha**: una orden en segundo plano se apunta con su id y el fichero de su salida, y su última
-  línea se lee cada 6 s; el aviso de fin la marca como acabada. Los agentes salen de `$.agent.list()`.
+  línea se lee cada 6 s; el aviso de fin la marca como acabada. Los agentes salen de `$.agent.list()`:
+  uno corre mientras no acabe, también si espera a otro, y ha acabado cuando lo dice la lista o cuando ya no está en ella:
+  a los que la sesión espera, Claude Code los quita al acabar.
 - **Los pasos y lo que te toca**: cada herramienta es un paso. Lo que el panel no sabe solo (el paso en palabras
   sencillas, lo hecho y las decisiones con su contexto) se lo pasa Claude con la herramienta `progreso`, y el mod añade
   una instrucción corta a las de cada sesión para que lo haga. Las decisiones siguen en Decisión hasta que las contestas:
@@ -314,14 +316,19 @@ defecto.
 - el borde de una caja es de 1 px y deja el hueco de una fila por lado: dos cajas, una dentro de otra, salen como un
   marco gordo, así que las casillas y los paneles llevan uno solo, de su color, con el fondo opaco (`grueso` y `mezcla`);
 - la zona propia (`toque`) va solo en las casillas enteras: con una encima de cada botón dibujado eran decenas y los
-  clics se perdían; cuenta un clic que baja y sube dentro, aunque el panel se redibuje entre medias;
+  clics se perdían; cuenta un clic que baja y sube dentro, aunque el panel se redibuje entre medias. Lo que hace cada
+  zona (`TOQUES`, en `hooks/register.tsx`) se vacía justo antes de volver a apuntarlo, después de leer los datos: si se
+  vacía antes, el clic que cae en ese rato se pierde;
 - los trazos discontinuos de un SVG no se pintan: las rayas a trazos van con rayitas rellenas;
 - para pulsar un dibujo (el personaje de una casilla, un Trabajador) va encima un botón de
   caracteres en blanco (U+2800), en una capa que sobresale una columna por lado (`pulsable`, en `comun.tsx`): el botón
   lleva su relleno aunque no se vea, y si no cabe el escritorio lo corta con «…», que sí se ve;
 - una casilla entera se pulsa con una zona propia del escritorio (`hooks/toque.tsx`, un `Client`) que no pinta nada y
   avisa del clic al mod (`ui.message`); va solo donde no hay botones debajo, y si no carga (`ui.fault`) se quita y queda
-  el botón del dibujo;
+  el botón del dibujo. Se pide muy alta (`ALTA`), y su sitio la encoge a lo que mida: con «100%», el escritorio la deja en
+  una fila (20 px), y de una más alta solo responde la franja de arriba;
+- si la zona es el fondo de una tarjeta con botones (`detras`, en `tarjeta`, de `comun.tsx`), lo que lleva `position` queda
+  por encima de ella, y lo demás, por debajo: los botones van en una caja `relative`;
 - una caja con borde gana el alto de una fila arriba y otra abajo; el fondo de un `Text` no siempre se pinta, y va en
   su caja;
 - un `Svg` sin ancho toma el de su dibujo hasta el de su hueco; uno más ancho, con `preserveAspectRatio="none"`, se
