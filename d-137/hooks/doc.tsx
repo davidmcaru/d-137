@@ -1,6 +1,6 @@
-// La pestaña Todas, todas las sesiones (confirmada en la iteración 10): su ficha con tres filas (trabajan, esperan y
-// bloqueadas); las sesiones en casillas, con el selector de estado (plegadas, cuatro por fila; desplegadas, dos, con la
-// marca antes de los botones), el fondo de su color suave y fuerte al pulsarlas; el panel de la pulsada, aparte; el
+// La pestaña Todas, todas las sesiones (confirmada en la iteración 10): su ficha, con una sola barra en la que cada sesión es una parte del color
+// de cómo está (1.8.0; antes, tres filas: trabajan, esperan y bloqueadas); las sesiones en casillas, con el selector de estado (plegadas,
+// cuatro por fila; desplegadas, dos, con la marca antes de los botones), el fondo de su color suave y fuerte al pulsarlas; el panel de la pulsada, aparte; el
 // bloqueo, por fuera; y lo que necesita de ti (NT25), por grupos. Desde la 1.7.0, la sesión maestra va la primera y con la cara
 // de Doc, y una sesión con su cierre comprobado dice «Lista» o cuántos fallos tiene
 import type { RenderElement } from 'claude-code'
@@ -15,7 +15,6 @@ import {
 } from './comun'
 import { CARA_DOC, fichaDe, marca, marcaFicha, pixelado, docDe } from './dibujos'
 import type { CaraDoc } from './dibujos'
-import { contada } from './graficas'
 import { conRotulo, esDoc, esperaA, nombreCompleto, nombreDe, nombreTag, porPersonaje, restoDe } from './fichas'
 import { pide, SKILLS } from './atajos'
 import { boton, chip, grueso, mezcla, numero, separador, svgPulsable, T, unaVez } from './kit'
@@ -90,7 +89,6 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
   const maestra = todas.find(esDoc)
   const cuenta = (e: Est) => todas.filter(f => estadoDe(f) === e).length
   const n = { trabaja: cuenta('trabaja'), espera: cuenta('espera'), bloqueada: cuenta('bloqueada'), parada: cuenta('parada') }
-  const total = Math.max(1, todas.length)
   const titular: [string, string] = n.bloqueada
     ? [plural(n.bloqueada, 'bloqueada', 'bloqueadas'), ESTADOS.bloqueada.texto]
     : n.espera ? [plural(n.espera, 'espera', 'esperan'), ESTADOS.espera.texto]
@@ -138,11 +136,8 @@ export function pestanaDoc(el: El, d: Datos, a: Acciones): RenderElement[] {
         {bloqueTotales(el, 'todas', his ?? {}, { etiqueta: 'Archivos', valor: his ? String(Math.round(his.archivos)) : '—', color: T.naranja })}
       </Box>
     ) : undefined,
-    filas: [
-      { etiqueta: 'Trabajan', valor: String(n.trabaja), ...contada(n.trabaja, total, ESTADOS.trabaja.hex) },
-      { etiqueta: 'Esperan', valor: String(n.espera), ...contada(n.espera, total, ESTADOS.espera.hex) },
-      { etiqueta: 'Bloqueadas', valor: String(n.bloqueada), ...contada(n.bloqueada, total, ESTADOS.bloqueada.hex) },
-    ],
+    // todas, también las paradas: así se ve que son las 13 y en qué está cada una
+    partes: ORDEN.map(e => ({ n: n[e], color: ESTADOS[e].hex, nombre: n[e] === 1 ? ESTADOS[e].nombre : ESTADOS[e].plural, cifra: String(n[e]) })),
   })
 
   // Las sesiones, en casillas: el selector de estado arriba y, al pulsar una, su panel aparte

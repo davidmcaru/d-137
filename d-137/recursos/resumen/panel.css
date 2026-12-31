@@ -1,0 +1,18 @@
+/* El panel: las mismas tarjetas del panel del mod, en grande; el documento, en claro o en oscuro */
+.h, html[data-tono="oscuro"] .hoja { background: #1b1b19; color: #f5f4ef; --t2: #c3c1b8; --t3: #8e8c85; --caja: #2a2a28; --borde: #3c3c38; --pista: #3d3d38; --ok: #5cc995; --aviso: #e6bd55; --azul: #8cc8ff; --morado: #a78bfa; --cian: #bdf0ff; --rojo: #ee7268; --sobre: #14231b; }
+.hoja { background: #fff; color: #1c1c1a; --t2: #5b5a54; --t3: #85837b; --caja: #f6f6f4; --borde: #e0dfda; --pista: #e6e5e0; --ok: #1f8a58; --aviso: #9a6700; --azul: #1f6fc4; --morado: #6b4fd6; --cian: #0b7285; --rojo: #c0392b; --sobre: #fff; }
+.h h1 { font-weight: 800; letter-spacing: -.035em; line-height: 1.03; } .h h2 { font-weight: 750; letter-spacing: -.028em; line-height: 1.1; } .h p { text-wrap: balance; }
+.pila { position: absolute; left: 48px; right: 48px; display: flex; flex-direction: column; gap: 26px; }
+.tj { background: var(--caja); border: 3px solid var(--borde); border-radius: 46px; } .hoja .tj { border-width: 1px; border-radius: 16px; }
+.foto { display: grid; flex: none; place-items: end center; overflow: hidden; border: 4px solid var(--c); border-radius: 34px; background: color-mix(in srgb, var(--c) 13%, var(--caja)); line-height: 0; } .foto.mini { border-width: 3px; border-radius: 20px; } .hoja .foto { border-width: 1.5px; border-radius: 12px; }
+.ba { height: .8em; border-radius: 1em; background: var(--pista); overflow: hidden; } .ba i { display: block; height: 100%; border-radius: 1em; background: var(--c, var(--cian)); transform-origin: 0 50%; }
+/* una sola barra, con una parte por cada cosa */
+.partida { display: flex; gap: var(--g, 9px); } .partida i { min-width: 6px; border-radius: var(--r, 24px); }
+.op { position: relative; display: flex; align-items: center; overflow: hidden; border: 4px solid var(--borde); background: var(--caja); } .op.si { border-color: var(--ok); } .op > * { position: relative; }
+.op > i { position: absolute; inset: 0 auto 0 0; transform-origin: 0 50%; background: color-mix(in srgb, var(--t3) 24%, transparent); } .op.si > i { background: color-mix(in srgb, var(--ok) 26%, transparent); }
+.op > span { display: grid; flex: none; place-items: center; font-weight: 750; background: var(--pista); color: var(--t2); } .op.si > span { background: var(--ok); color: var(--sobre); }
+
+.hoja { padding: 46px 48px 0; font-size: 13.6px; line-height: 1.45; }
+.hoja h1 { font: 800 38px/1.08 var(--letra); letter-spacing: -.032em; } .hoja h2 { font: 800 30px/1.1 var(--letra); letter-spacing: -.03em; } .hoja h3 { margin: 26px 0 12px; font: 750 17px/1.2 var(--letra); letter-spacing: -.015em; }
+.hoja h2 + p { margin-top: 6px; font-size: 15.5px; color: var(--t2); } .hoja > footer { position: absolute; left: 48px; right: 48px; bottom: 30px; display: flex; justify-content: space-between; align-items: center; font-size: 11.6px; color: var(--t3); }
+.paneles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; } .paneles > div { padding: 17px 16px 15px; border-radius: 14px; } .paneles b { display: block; font-size: 28px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; white-space: nowrap; } .paneles span { font-size: 13px; color: var(--t2); }

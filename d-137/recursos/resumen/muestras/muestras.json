@@ -1,0 +1,26 @@
+{
+ "consola": {
+  "carta": ["consola.webp", 716, 380],
+  "historias": [
+   ["consola-h1.webp", 1083, 629],
+   ["consola-h2.webp", 1083, 629]
+  ],
+  "nHistorias": 6,
+  "hojas": [
+   ["consola-a1.webp", 1083, 501]
+  ],
+  "nHojas": 3
+ },
+ "panel": {
+  "carta": ["panel.webp", 716, 380],
+  "historias": [
+   ["panel-h1.webp", 1083, 629],
+   ["panel-h2.webp", 1083, 629]
+  ],
+  "nHistorias": 6,
+  "hojas": [
+   ["panel-a1.webp", 1083, 501]
+  ],
+  "nHojas": 3
+ }
+}

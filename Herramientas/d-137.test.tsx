@@ -18,10 +18,12 @@ import { diaDe, esperaA, nombreTag, restoDe, rotuloDe, TAGS, horasDeOtra } from 
 import { pide } from './hooks/atajos'
 import { CIERRE, LLAMA_DOC, PENDIENTES } from './hooks/doc'
 import { rastroDe } from './hooks/rastro'
+import { anoDe, cifrasDe, etiquetaDe, nombrePeriodo, periodoDicho, periodosDe, trimestreDe } from './hooks/resumen'
+import { aspectoDicho, ASPECTOS } from './hooks/resumen-pagina'
 import { idsEnDiscoGuardados, menosUsado, repartoDe } from './hooks/reparto'
 import { estaSemana, esteMes, historicoDe, juntaHechos, mesesDe, totalesDe } from './hooks/historico'
 import { informeHtml } from './hooks/informe'
-import { AZUL_SUELE, barrasCasillaSvg, colorHora, filaHorasSvg, contada, lineal, porDias } from './hooks/graficas'
+import { AZUL_SUELE, barrasCasillaSvg, colorHora, conjunta, conSuele, filaHorasSvg, lineal, porDias } from './hooks/graficas'
 import { aTuRitmo, gastadoHora, linea, siguienteVista, tramos, vertical } from './hooks/semana'
 import { analiza, anterioresDe, entregaDe, quitadosDe, rutasDe, tocados } from './hooks/sesion'
 import { tokensDe, usoDe } from './hooks/tokens'
@@ -649,7 +651,12 @@ test('D-137: fichas, frenos, Activo, Decisión, Cuota y panel', { timeoutMs: 150
   await tiene(/Pruebas del formulario/)
   await vuelca('genio-acabados')
 
+  // la barra de la semana, la misma en las dos fichas: partida en sus días y con lo de hoy en ámbar (1.8.0)
+  const barraSemana = async () => (await ui.findAll({})).find((x: any) => /^Semana: /.test(String(x.props?.alt ?? '')))?.props?.source as string
+  await ui.press({ key: 'tab-marty' })
+  const enMarty = await barraSemana()
   await ui.press({ key: 'tab-portales' })
+  expect([enMarty === await barraSemana(), (enMarty?.match(/<text /g) ?? []).length]).toEqual([true, 7])
   await tiene(/Cuota y día/, /Por sesión/, /Cuándo lo usas/, /Lo hecho/)
   await vuelca('portales')
   // en un panel estrecho (44 columnas, unos 350 px), los botones de «Cuándo lo usas» y los periodos de «Lo hecho», en su
@@ -1684,11 +1691,11 @@ test('Lo entregado, con su scroll, y la semana de la cuota, con lunes y martes p
     { ruta: 'c', tipo: 'creado', cuando: new Date(2026, 10, 20, 9).getTime() }] as any
   expect(['hoy', 'semana', 'todo'].map(p => delPeriodo(l, p, AHORA).map(x => x.ruta).join(''))).toEqual(['a', 'ab', 'abc'])
 
-  // La barra de arriba de Cuota (17-dic): de entrada, la otra cuenta si la hay y, si no, lo de hoy; su botón pasa de lo de hoy a la
+  // La barra de arriba de Cuota (17-dic): de entrada, lo de hoy, también con otra cuenta (1.8.0); su botón pasa a la
   // semana pasada y, si la hay, a la otra cuenta
-  expect([barraDe('', true), barraDe('', false), barraDe('otra', false), barraDe('pasada', false)]).toEqual(['otra', 'hoy', 'hoy', 'pasada'])
+  expect([barraDe('', true), barraDe('', false), barraDe('otra', false), barraDe('otra', true), barraDe('pasada', false)]).toEqual(['hoy', 'hoy', 'hoy', 'otra', 'pasada'])
   const pasa = (hay: boolean) => ['', 'hoy', 'pasada', 'otra'].map(v => siguienteBarra(v, hay))
-  expect([pasa(true), pasa(false)]).toEqual([['hoy', 'pasada', 'otra', 'hoy'], ['pasada', 'pasada', 'hoy', 'pasada']])
+  expect([pasa(true), pasa(false)]).toEqual([['pasada', 'pasada', 'otra', 'hoy'], ['pasada', 'pasada', 'hoy', 'pasada']])
   // la otra, con lo que llevaba la última vez, y a cero si ya se ha renovado (aquí, los viernes a las 8:00)
   const V = new Date(2026, 11, 18, 8, 0, 0)
   const suya = { nombre: 'Otra', pct: 94, resetsAt: V.toISOString() }
@@ -1755,16 +1762,28 @@ test('Lo entregado, con su scroll, y la semana de la cuota, con lunes y martes p
   const blanca = /x="([\d.]+)%"[^>]*fill="#ffffff"/
   expect([lineal(0.28, '#fff000', 0.55).barra.includes('width="28.00%"'), blanca.exec(lineal(0.28, '#fff000', 0.55).barra)?.[1]]).toEqual([true, '55.00'])
   expect([blanca.test(lineal(0.5, '#fff000').barra), lineal(0, '#fff000', 0.1).barra.includes('#fff000')]).toEqual([false, false])
-  // las de las cuentas de Todas, Decisión y Activo: una parte por cada cosa, hasta 24
-  const partes = (x: string) => (x.match(/width="2" height="8"/g) ?? []).length
-  expect([partes(contada(3, 9, '#fff000').barra), contada(3, 9, '#fff000').barra.includes('width="33.33%"')]).toEqual([8, true])
-  expect([partes(contada(0, 1, '#fff000').barra), partes(contada(20, 40, '#fff000').barra)]).toEqual([0, 0])
+  // la de Todas, Decisión y Activo (1.8.0): una sola, con un trozo por cada cosa que haya, en su orden y del largo que le toca, y sin lo que está a cero;
+  // cada trozo, partido en lo que cuenta mientras cada parte mida 7 px
+  const cortes = (x: string) => (x.match(/width="2" height="10"/g) ?? []).length
+  const trece = [{ n: 2, color: '#0000ff' }, { n: 7, color: '#ff0000' }, { n: 0, color: '#00ff00' }, { n: 4, color: '#888888' }]
+  const una = conjunta(trece, 350).barra
+  expect([...una.matchAll(/x="([\d.]+)%" y="4" width="([\d.]+)%"/g)].map(m => [m[1], m[2]])).toEqual([['0.00', '15.38'], ['15.38', '53.85'], ['69.23', '30.77']])
+  expect([cortes(una), una.includes('#00ff00')]).toEqual([12, false])
+  // si no se distinguirían, o lisa, solo los cortes entre un trozo y otro
+  expect([cortes(conjunta(trece, 80).barra), cortes(conjunta(trece).barra), cortes(conjunta([{ n: 1, color: '#fff000' }], 350).barra)]).toEqual([2, 2, 0])
   // y la de la semana, con lo de hoy al final, en ámbar, y las iniciales de los días si no caben sus nombres
   const siete = ['mié', 'jue', 'vie', 'sáb', 'dom', 'lun', 'mar'].map((nombre, k) => ({ nombre, hoy: k === 1 }))
   const anchos = (x: string, color: string) => [...x.matchAll(new RegExp(`width="([\\d.]+)%"[^>]*fill="${color}"`, 'g'))].map(m => m[1])
   const sem = porDias({ usado: 14, hoy: 4, va: 0.13, dias: siete, ancho: 170 }).barra
   expect([anchos(sem, '#e2b93b'), anchos(sem, '#9fe3ff')]).toEqual([['14.00'], ['10.00']])
   const nombres = (x: string) => [...x.matchAll(/>([^<>]+)<\/text>/g)].map(m => m[1]).join(' ')
+  // la de «Hoy» (1.8.0): lo gastado, contra lo que toca al día o, si algo lo pasa, contra lo más; y, con una raya azul, lo que sueles, sin su cifra
+  // («sin la etiqueta esa»). Sin nada con que compararlo, solo lo de hoy; y la raya no se sale por las puntas
+  const de = (hoy: number, suele: number | null) => conSuele(hoy, suele).barra
+  const raya = (x: string) => new RegExp(`x="([\\d.]+)%" y="2" width="2" height="14"[^>]*fill="${AZUL_SUELE}"`).exec(x)?.[1]
+  expect([anchos(de(50 / 7, null), '#e2b93b'), raya(de(50 / 7, null))]).toEqual([['50.00'], undefined])
+  expect([anchos(de(20, 10), '#e2b93b'), raya(de(20, 10)), nombres(de(20, 10))]).toEqual([['100.00'], '50.00', ''])
+  expect([raya(de(5, 30)), raya(de(5, 0))]).toEqual(['99.40', '0.60'])
   expect([nombres(sem), nombres(porDias({ usado: 14, hoy: 4, va: 0.13, dias: siete, ancho: 110 }).barra), nombres(porDias({ usado: 14, hoy: 4, va: 0.13, dias: siete, ancho: 40 }).barra)])
     .toEqual(['mié jue vie sáb dom lun mar', 'X J V S D L M', ''])
   // la media de cada día, la de ese día en las 4, 13 o 52 semanas de antes (28-nov: «mes, trimestre y año»): los días
@@ -2057,7 +2076,7 @@ test('Cuándo lo usas con la semana de la cuota: la semana y el finde enteros, l
     horasDe(gC, AHORA, abierto, 'semana', { ...sem, toca: t }).find(f => f.id === id)?.toca
   expect(tocaDe(t97, true, 'mar')?.map(v => v ?? 0)).toEqual(con([[14, 1], [15, 1], [16, 1]]))
   expect(tocaDe(t97, false, 'hoy')?.map(v => v ?? 0)).toEqual(con([[14, 1], [15, 1], [16, 1]]))
-  expect([tocaDe(t97, true, 'mié'), tocaDe(t97, false, 'entre')]).toEqual([undefined, undefined])
+  expect(tocaDe(t97, true, 'mié')).toBeUndefined()
   expect(tocaDe(t90, true, 'mié')?.slice(0, 5).map(v => (v === null ? null : Math.round(v * 1000) / 1000))).toEqual([0.636, 0.636, 0.636, 0.636, null])
   // y en la tarjeta de una hora que aún no ha llegado; de una que ya pasó, o de la semana entera, nada
   const semT = { ...sem, toca: t97 }
@@ -2065,6 +2084,18 @@ test('Cuándo lo usas con la semana de la cuota: la semana y el finde enteros, l
   expect([dT.toca, dT.suele, dT.hora.semana]).toEqual([1, 0.5, null])
   expect([detalleHora(gC, AHORA, 'hoy', 16, semT).toca, detalleHora(gC, AHORA, 'mié', 2, semT).toca]).toEqual([1, 0])
   expect([detalleHora(gC, AHORA, 'mar', 9, semT).toca, detalleHora(gC, AHORA, 'entre', 15, semT).toca]).toEqual([undefined, undefined])
+  // plegado, también en la semana y en el finde (1.8.0): el de un día, la
+  // media de los que faltan, para que el color se compare con los demás; y donde ya has gastado algo a esa hora, manda lo gastado
+  expect(tocaDe(t97, false, 'entre')?.map(v => v ?? 0)).toEqual(con([[14, 1], [16, 1]]))
+  expect(tocaDe(t97, false, 'finde')).toBeUndefined()
+  const MIE = new Date(2026, 10, 25, 13, 30, 0).getTime()
+  const semF = { ...sem, toca: { horas: { '2026-11-28|15': 2, '2026-11-29|15': 1, '2026-11-29|3': 0.8, '2026-11-26|9': 4 }, suele: { '2026-11-28|15': 0.5, '2026-11-29|15': 0.25 }, sobra: 0, ritmo: 0, queda: 0 } }
+  const plegF = horasDe({ dias: {}, horas: { '2026-11-25': con([[9, 3]]) } }, MIE, false, 'semana', semF)
+  expect([plegF[1]?.valores, plegF[1]?.toca?.map(v => v ?? 0)]).toEqual([null, con([[3, 0.4], [15, 1.5]])])
+  expect([plegF[0]?.valores?.[9], plegF[0]?.toca]).toEqual([3, undefined])
+  // en su tarjeta, sumado, como las demás cifras de esa fila
+  const dF = detalleHora({ dias: {}, horas: { '2026-11-25': con([[9, 3]]) } }, MIE, 'finde', 15, semF)
+  expect([dF.toca, dF.suele, dF.hora.semana]).toEqual([3, 0.75, null])
 
   // la tarjeta: lo que te toca, en verde y en la fila de la semana de «Esta hora», sin la línea de encima (1-dic), y lo
   // que sueles, una raya azul en su misma escala: con 2,4 y 1, dentro del verde; con 0,4 y 1, más allá, en la barra
@@ -2217,7 +2248,7 @@ test('El cierre: lo fino', async () => {
 })
 
 // Lo que comparten las dos pruebas de Doc con el motor de pega: el disco, la app y lo que manda el mod
-function motorDePega(on: any, o: { id: string; nombre: string; clave: string }) {
+function motorDePega(on: any, o: { id: string; nombre: string; clave: string; mas?: (ruta: string, bytes: boolean) => unknown }) {
   const reloj = mock.clock(on, { now: AHORA })
   mock.env(on, { USERPROFILE: 'C:\\Users\\prueba' })
   const fs = new Map<string, { text: string; mtimeMs: number }>()
@@ -2240,6 +2271,8 @@ function motorDePega(on: any, o: { id: string; nombre: string; clave: string }) 
   })
   on('fs.read', (_: any, e: any) => {
     const f = fs.get(norma(e.path))
+    const mas = f ? undefined : o.mas?.(norma(e.path), e.as === 'bytes')
+    if (mas !== undefined) return { value: mas } as any
     if (!f) throw new Error(`ENOENT ${norma(e.path)}`)
     return { value: f.text }
   })
@@ -2676,6 +2709,35 @@ test('Los agentes en marcha: el que acaba, también si desaparece de la lista; e
   expect(c.rastro.marcha.map((t: any) => t.que)).toEqual(['El servidor'])
 })
 
+// La barra de las fichas (1.8.0), con una parte por cada cosa en el panel ancho y un trozo entero por color en el estrecho
+test('La barra de cada ficha: partida con el panel ancho y con un trozo por color en el estrecho', async ($, on) => {
+  const ID = (n: number) => `0000000${n}-0000-4000-8000-00000000000${n}`
+  const m = motorDePega(on, { id: ID(1), nombre: 'Tienda', clave: 'local_tienda' })
+  const preguntas = Array.from({ length: 5 }, (_, i) => ({ titulo: `¿La ${i}?`, opciones: ['Sí', 'No'], recomendada: 0 }))
+  const agentes = Array.from({ length: 4 }, (_, i) => ({ id: `a${i}`, que: `Revisar ${i}`, tipo: 'agente', desde: AHORA - 60000 }))
+  m.ficha(ID(2), { tag: 'Pirata', nombre: 'Copias', rotulo: 'Copias', toca: preguntas.map(d => d.titulo), decisiones: preguntas })
+  m.ficha(ID(3), { tag: 'Poli', nombre: 'Datos', rotulo: 'Datos', marcha: [{ id: 's', que: 'npx vite', tipo: 'orden', desde: AHORA - 60000 }, ...agentes] })
+  // paradas desde hace dos horas: dos avisos
+  for (const [i, tag] of [[4, 'Vaquero'], [5, 'Astronauta']] as const) m.ficha(ID(i), { tag, nombre: tag, rotulo: tag, turno: AHORA - 2 * 3600000 })
+  await $.session.start({ cwd: CARPETA, surface: 'desktop', isInteractive: true })
+  await m.reloj.advance(1500)
+  await m.reloj.settle()
+  const cortes = async (columnas: number) => {
+    const ui: any = await $.ui.mount({ plugin: 'd-137', surface: 'desktop', component: 'Pane', requestId: 'd-137', props: { ...PANE, bodyColumns: columnas } } as any)
+    const r: [string, number][] = []
+    for (const [pestana, empieza] of [['doc', 'Espera'], ['pajaro', 'Decisi'], ['genio', '1 servidor']] as const) {
+      await ui.press({ key: `tab-${pestana}` })
+      const x = (await ui.findAll({})).find((y: any) => String(y.props?.alt ?? '').startsWith(empieza) && /: .*, /.test(y.props.alt))
+      r.push([x?.props.alt.replace(/: [^,]+(?=,|$)/g, (c: string) => (pestana === 'genio' ? '' : c)), (String(x?.props.source).match(/width="2" height="10"/g) ?? []).length])
+    }
+    await ui.unmount()
+    return r
+  }
+  // (una que espera y cuatro paradas, cinco partes y cuatro cortes; en el estrecho, solo el de entre un color y otro)
+  expect(await cortes(67)).toEqual([['Espera: 1, Paradas: 4', 4], ['Decisiones: 5, Avisos: 2', 6], ['1 servidor, 4 agentes', 4]])
+  expect(await cortes(50)).toEqual([['Espera: 1, Paradas: 4', 1], ['Decisiones: 5, Avisos: 2', 1], ['1 servidor, 4 agentes', 1]])
+})
+
 // El clic que cae mientras el panel se redibuja (1.7.2): se perdía, porque lo que hace cada zona se vaciaba antes de leer los datos
 test('Un clic en una casilla mientras el panel se redibuja no se pierde', async ($, on) => {
   const m = motorDePega(on, { id: 'tienda-1', nombre: 'Tienda', clave: 'local_tienda' })
@@ -2684,7 +2746,7 @@ test('Un clic en una casilla mientras el panel se redibuja no se pierde', async 
   let puerta: Promise<void> | null = null
   let empieza = () => {}
   on('state.get', async (_: any, e: any, next: any) => {
-    if (puerta && e.key === 'barraPortales') {
+    if (puerta && e.key === 'barraArriba') {
       empieza()
       await puerta
     }
@@ -2708,4 +2770,232 @@ test('Un clic en una casilla mientras el panel se redibuja no se pierde', async 
   await Promise.all([redibuja, clic])
   await m.reloj.advance(10)
   expect(await elegida()).toBe(true)
+})
+
+// Una sesión del histórico: lo que trabajó cada día, en horas, a 10 $ y un millón de tokens la hora
+const HORA = 3600000
+const trabajo = (id: string, nombre: string, horas: Record<string, number>, sigue?: string[]) => {
+  const d = Object.keys(horas).sort()
+  return { id, nombre, inicio: new Date(`${d[0]}T09:00:00`).getTime(), fin: new Date(`${d[d.length - 1]}T18:00:00`).getTime(), leido: 9e12, ...(sigue ? { sigue } : {}),
+    dias: Object.fromEntries(d.map(k => [k, { usd: (horas[k] ?? 0) * 10, peso: (horas[k] ?? 0) * 1000, tok: (horas[k] ?? 0) * 1e6, activa: (horas[k] ?? 0) * HORA, maxT: HORA, maxTok: 1e6, maxPeso: 1000, archivos: 2 }])) }
+}
+const FIN_DE_ANO = new Date(2026, 11, 31, 3).getTime()
+
+// Dos sesiones que salen de la misma (una aparte y la que hace la app al reabrirla) traen las dos lo de aquella (1.8.0)
+test('Lo que dos sesiones traen de la misma se cuenta una vez', async () => {
+  const base = { '2026-12-01': 2, '2026-12-02': 3, '2026-12-03': 1 }
+  const madre = trabajo('b', 'La de antes', base)
+  const aparte = trabajo('f', 'La que salió', { ...base, '2026-12-03': 2, '2026-12-05': 4 }, ['b'])
+  const reabierta = trabajo('g', 'La reabierta', { ...base, '2026-12-05': 1, '2026-12-06': 5 }, ['b'])
+  const horas = (...l: ReturnType<typeof trabajo>[]) => mesesDe(l, FIN_DE_ANO, new Set()).map(m => [m.activa / HORA, m.usd])
+  // la que salió, entera (11); de la reabierta, lo del 5 y el 6
+  expect(horas(madre, aparte, reabierta)).toEqual([[17, 170]])
+  expect(horas(madre, aparte)).toEqual([[11, 110]])
+})
+
+// ---- El resumen de un trimestre o de un año (/resumen; 1.8.0) ----
+test('El resumen: de cuándo puede ser y lo que se escribe detrás de la orden', async () => {
+  const hs = [trabajo('a', 'Web - Portada', { '2026-07-31': 3, '2026-08-03': 4, '2026-08-04': 2, '2026-10-01': 5, '2026-10-02': 1, '2026-12-30': 6 })]
+  const ids = (t: number, l = hs) => periodosDe(l, t).map(p => p.id)
+  // el trimestre de ahora, si ya va por la mitad; el año, si tiene lo de más de uno; y el de antes
+  expect(ids(FIN_DE_ANO)).toEqual(['otono-2026', '2026', 'verano-2026'])
+  expect(periodosDe(hs, FIN_DE_ANO).map(p => etiquetaDe(p, FIN_DE_ANO))).toEqual(['Otoño: octubre a diciembre de 2026', '2026, entero', 'Verano: julio a septiembre de 2026'])
+  expect(periodosDe(hs, FIN_DE_ANO).map(nombrePeriodo)).toEqual(['otoño de 2026', '2026', 'verano de 2026'])
+  // en enero, el que acaba de terminar, y el nuevo solo si ya lleva tres días de trabajo
+  const enero = new Date(2027, 0, 10, 12).getTime()
+  const nuevo = [...hs, trabajo('b', 'Agenda', { '2027-01-04': 1, '2027-01-05': 1, '2027-01-06': 1 })]
+  expect(ids(enero)).toEqual(['otono-2026', '2026'])
+  expect(ids(enero, nuevo)).toEqual(['otono-2026', 'invierno-2027', '2026'])
+  expect(etiquetaDe(trimestreDe(2027, 1), enero)).toBe('Invierno de 2027, lo que va')
+  expect(ids(FIN_DE_ANO, [trabajo('c', 'Poco', { '2026-12-01': 9, '2026-12-02': 9 })])).toEqual([])
+  // lo escrito: las etiquetas de la pregunta, y a mano; una estación sin año es la última que ha empezado
+  const dice = (s: string, t = FIN_DE_ANO) => {
+    const x = periodoDicho(s, hs, t)
+    return x && `${x.p.id}${x.hay ? '' : ' (nada)'}`
+  }
+  expect(['otoño', 'OTOÑO consola', 'Verano: julio a septiembre de 2026', '2026, entero', 'el año', 'el último trimestre', 'verano 2025', 'primavera', 'panel', 'la semana pasada'].map(s => dice(s)))
+    .toEqual(['otono-2026', 'otono-2026', 'verano-2026', '2026', '2026', 'otono-2026', 'verano-2025 (nada)', 'primavera-2026 (nada)', null, null])
+  expect(['otoño', 'invierno'].map(s => dice(s, enero))).toEqual(['otono-2026', 'invierno-2027 (nada)'])
+  expect(Object.values(ASPECTOS).map(x => aspectoDicho(x.nombre))).toEqual(['panel', 'consola'])
+  expect(['otoño consola', 'como una terminal', '2026', 'rojo'].map(aspectoDicho)).toEqual(['consola', 'consola', null, null])
+})
+
+test('El resumen: las cifras de un trimestre y de un año', async () => {
+  const el = (dia: string) => new Date(`${dia}T12:00:00`).getTime()
+  const de = {
+    ahora: FIN_DE_ANO,
+    hs: [
+      trabajo('w', 'Web - Portada', { '2026-08-03': 4, '2026-08-04': 2, '2026-10-05': 5, '2026-10-06': 1, '2026-10-07': 2 }),
+      trabajo('d', 'Datos - Informes', { '2026-10-07': 6, '2026-11-20': 3 }), trabajo('s', 'Una suelta', { '2026-12-30': 4 }),
+    ],
+    asignados: [{ clave: 'x', tag: 'Liz', desde: 0, ids: ['w'] }],
+    regs: [{ id: 'd', tag: 'Poli', rotulo: '', nombre: '', dias: {}, sesion: { preguntas: { cuando: ['2026-08-03', '2026-10-07', '2026-11-20'].map(el), contestadas: 3, rec: 2, otra: 1, panel: 0 } } }] as any,
+    entregados: [{ clave: 'x', lista: [{ ruta: 'C:\\a.html', cuando: el('2026-10-05') }, { ruta: 'C:\\b.ts', cuando: el('2026-10-06') }, { ruta: 'C:\\viejo.md', cuando: el('2026-08-03') }, { ruta: 'C:\\sin-fecha.md' }] }] as any,
+  }
+  const r = cifrasDe(trimestreDe(2026, 4), de)
+  expect([r.total, r.mesesN]).toEqual([{ h: 21, usd: 210, tok: 21e6, ses: 3, dias: 5, estimado: false }, 3])
+  expect(r.meses).toEqual([{ mes: '2026-10', h: 14 }, { mes: '2026-11', h: 3 }, { mes: '2026-12', h: 4 }])
+  expect([r.racha, r.rato, r.semana]).toEqual([{ n: 3, de: '2026-10-05', a: '2026-10-07' }, { h: 1 }, { lunes: '2026-10-05', h: 14 }])
+  expect(r.dia).toEqual({ dia: '2026-10-07', h: 8, ses: [{ nombre: 'Datos - Informes', tag: 'Poli', h: 6 }, { nombre: 'Web - Portada', tag: 'Liz', h: 2 }] })
+  expect(r.sesiones).toEqual([
+    { nombre: 'Datos - Informes', tag: 'Poli', h: 9, de: '2026-10-07', a: '2026-11-20' }, { nombre: 'Web - Portada', tag: 'Liz', h: 8, de: '2026-10-05', a: '2026-10-07' },
+    { nombre: 'Una suelta', tag: null, h: 4, de: '2026-12-30', a: '2026-12-30' },
+  ])
+  expect(r.reparto.map(x => [x.tag, x.n, x.h])).toEqual([['Poli', 1, 9], ['Liz', 1, 8]])
+  // lo de antes, al mes y con los meses que se guardaron: del verano, solo agosto
+  expect(r.antes).toEqual({ meses: ['2026-08'], entero: false, h: 6 })
+  expect([r.decisiones, r.entregado]).toEqual([{ total: 2, contestadas: 3, rec: 2, otra: 1 }, { total: 2 }])
+  // el año: también el verano, con septiembre a cero, y sin un año de antes con el que compararse
+  const a = cifrasDe(anoDe(2026), de)
+  expect([a.total.h, a.meses.map(m => m.h), a.antes]).toEqual([27, [6, 0, 14, 3, 4], null])
+  // sin nada en ese periodo
+  const nada = cifrasDe(trimestreDe(2025, 1), de)
+  expect([nada.total.h, nada.meses, nada.racha.n, nada.decisiones, nada.entregado]).toEqual([0, [], 0, null, null])
+})
+
+test('El resumen: pregunta lo que no se le dice, deja la página, y su pregunta no es un paso de Claude', { timeoutMs: 15000 }, async ($, on) => {
+  const preguntas: { header: string; options: string[] }[] = []
+  const contesta: (string | null)[] = []
+  on('tool.call', { tool: 'AskUserQuestion' }, (_: any, e: any) => {
+    const q = e.questions[0]
+    preguntas.push({ header: q.header, options: q.options.map((x: any) => x.label) })
+    const v = contesta.shift() ?? null
+    return (v === null ? { isError: true, result: 'cerrada', text: 'cerrada' } : { result: { questions: e.questions, answers: { [q.question]: v } }, text: 'ok' }) as any
+  })
+  // las piezas de la página, de mentira: aquí solo se mira que las junte
+  const mas = (ruta: string, bytes: boolean) => {
+    const f = /\/recursos\/resumen\/(.+)$/.exec(ruta)?.[1]
+    return !f ? undefined : bytes ? { base64: 'AAAA' } : f === 'pagina.html' ? '<style>/*ESTILO*/</style><script>/*DATOS*/</script><script>/*CODIGO*/</script>' : `/* ${f} */`
+  }
+  const m = motorDePega(on, { id: 'agenda-1', nombre: 'Agenda', clave: 'local_agenda', mas })
+  m.pon('d-137/historico/w.json', trabajo('w', 'Web </script> Portada', { '2026-08-03': 4, '2026-10-05': 5, '2026-10-06': 1, '2026-10-07': 2 }))
+  m.pon('d-137/historico/v.json', trabajo('v', 'Otra', { '2026-08-04': 4, '2026-08-05': 4 }))
+  await $.session.start({ cwd: CARPETA, surface: 'desktop', isInteractive: true })
+  await m.reloj.advance(1500)
+  const pide = async (args: string, ...r: (string | null)[]) => {
+    contesta.push(...r)
+    preguntas.length = 0
+    const t = String(((await $.command.run({ command: 'resumen', args } as any)) as any).text)
+    await m.reloj.advance(200)
+    return t
+  }
+  const pagina = (id: string) => m.fs.get(`${CASA}/d-137/resumen-${id}.html`)?.text ?? ''
+  // a mitad de noviembre, primero este trimestre; y el aspecto, con El panel delante, que es el de por defecto
+  expect(await pide('', 'Otoño de 2026, lo que va', 'El panel')).toContain('8 horas de Claude en 1 sesión')
+  expect(preguntas.map(q => [q.header, q.options])).toEqual([
+    ['Periodo', ['Otoño de 2026, lo que va', '2026, lo que va de año', 'Verano: julio a septiembre de 2026']], ['Aspecto', ['El panel', 'La consola']],
+  ])
+  expect([pagina('otono-2026').includes('/* panel.js */'), pagina('otono-2026').includes('/* consola.js */')]).toEqual([true, false])
+  // lo de una sesión no puede cerrar el guion de la página
+  expect(pagina('otono-2026').split('</script>')).toHaveLength(3)
+  // con todo dicho, sin preguntar; con el periodo, solo el aspecto
+  expect(await pide('verano 2026 consola')).toContain('Resumen de verano de 2026: 12 horas de Claude en 2 sesiones')
+  expect([preguntas.length, pagina('verano-2026').includes('/* consola.css */')]).toEqual([0, true])
+  await pide('2026', 'La consola')
+  expect([preguntas.length, pagina('2026').includes('/* consola.js */')]).toEqual([1, true])
+  // si se cierra la pregunta, o no se entiende, no se hace
+  expect(await pide('otoño', null)).toContain('No he hecho el resumen')
+  expect(await pide('', 'la semana pasada')).toContain('No he entendido de cuándo')
+  expect(await pide('otoño', 'el de rayas')).toContain('No he entendido con qué aspecto')
+  expect(await pide('otoño 2024 panel')).toBe('De otoño de 2024 no hay nada guardado. Hay de: otoño de 2026 · 2026 · verano de 2026.')
+  expect(m.lee('d-137/agenda-1.json').paso).toBe('')
+})
+
+// Las imágenes de encima de la pregunta: una por respuesta y, al pulsarla, el informe entero (resumen-muestra.tsx)
+test('El resumen: enseña cómo queda cada aspecto antes de elegir y, al pulsarlo, entero', { timeoutMs: 15000 }, async ($, on) => {
+  // lo que hace la persona con cada pregunta abierta: contestarla, o pulsar una imagen; entonces la tarjeta sigue ahí hasta que el mod la retira
+  const hace: ((mira: (surface?: string) => Promise<any>) => Promise<string | undefined>)[] = []
+  const dicen: string[][] = []
+  on('ui.render', { component: 'AskUserQuestion' }, (_: any, e: any, next: any) => {
+    dicen.push(e.props.questions[0].options.map((x: any) => x.description ?? ''))
+    return next(e)
+  })
+  let redibuja = 0
+  on('ui.invalidate', { event: 'ui.render' }, (_: any, e: any, next: any) => {
+    redibuja++
+    return next(e)
+  })
+  let cual = 0
+  const monta = (questions: any[], surface = 'desktop'): Promise<any> =>
+    $.ui.mount({ plugin: 'd-137', surface, component: 'AskUserQuestion', requestId: `toolu_${++cual}`, props: { tool: 'AskUserQuestion', questions } } as any)
+  // (lo que no cuadre ahí dentro se dice al acabar: el mod lo daría por una pregunta cerrada)
+  let fallo: unknown
+  on('tool.call', { tool: 'AskUserQuestion' }, async (_: any, e: any) => {
+    const v = await hace.shift()?.(s => monta(e.questions, s)).catch(x => {
+      fallo ??= x
+      throw x
+    })
+    return (v === undefined ? new Promise(() => undefined) : { result: { questions: e.questions, answers: { [e.questions[0].question]: v } }, text: 'ok' }) as any
+  })
+  // (cada imagen, de mentira, dice de cuál es)
+  const foto = (f: string) => [`${f}.webp`, 100, 50]
+  let hay: unknown = {
+    panel: { carta: foto('panel'), historias: [foto('panel-h1'), foto('panel-h2')], nHistorias: 6, hojas: [foto('panel-a1')], nHojas: 3 }, consola: { carta: foto('consola') },
+  }
+  const mas = (ruta: string, bytes: boolean) => {
+    const f = /\/recursos\/resumen\/(.+)$/.exec(ruta)?.[1]
+    if (f === 'muestras/muestras.json') return hay ? JSON.stringify(hay) : undefined
+    return !f ? undefined : bytes ? { base64: `es-${f}` } : f === 'pagina.html' ? '<style>/*ESTILO*/</style><script>/*DATOS*/</script><script>/*CODIGO*/</script>' : `/* ${f} */`
+  }
+  const m = motorDePega(on, { id: 'agenda-1', nombre: 'Agenda', clave: 'local_agenda', mas })
+  m.pon('d-137/historico/w.json', trabajo('w', 'Web - Portada', { '2026-10-05': 5, '2026-10-06': 1, '2026-10-07': 2 }))
+  await $.session.start({ cwd: CARPETA, surface: 'desktop', isInteractive: true })
+  await m.reloj.advance(1500)
+  const pide = async (...r: typeof hace) => {
+    hace.push(...r)
+    dicen.length = 0
+    const t = String(((await $.command.run({ command: 'resumen', args: 'otoño' } as any)) as any).text)
+    await m.reloj.advance(200)
+    if (fallo) throw fallo
+    return t
+  }
+  const ve = async (ui: any) => ({
+    imagenes: (await ui.findAll({ type: 'Svg' })).map((x: any) => /es-muestras\/([\w-]+)\.webp/.exec(x.props.source)?.[1]),
+    botones: ui.surface === 'terminal' ? [] : (await ui.findAll({ type: 'Button' })).map((x: any) => x.key),
+    dice: (await ui.findAll({ type: 'Text' })).map((x: any) => x.text).join(' | '),
+  })
+  expect(await pide(async mira => {
+    const ui = await mira()
+    const x = await ve(ui)
+    expect([x.imagenes, x.botones]).toEqual([['panel', 'consola'], ['muestra-panel', 'muestra-consola']])
+    expect(x.dice).toContain('La consola | Verlo entero')
+    expect(x.dice).toContain('Son de muestra, con datos inventados.')
+    expect(dicen.at(-1)).toEqual([ASPECTOS.panel.dice, ASPECTOS.consola.dice])
+    // en la terminal, solo lo que se dice de cada una; en el móvil, las imágenes sin pulsar
+    const terminal = await mira('terminal')
+    expect(await terminal.drawn()).toMatchObject({ type: 'engine' })
+    expect(dicen.at(-1)?.[0]).toContain('El de por defecto')
+    const movil = await ve(await mira('mobile'))
+    expect([movil.imagenes, movil.botones]).toEqual([['panel', 'consola'], []])
+    // con ella abierta, el panel no se redibuja cada segundo: le cambiaría los botones
+    const n = redibuja
+    await m.reloj.advance(4000)
+    expect(redibuja).toBe(n)
+    void ui.press({ key: 'muestra-panel' })
+    return undefined
+  }, async mira => {
+    const ui = await mira()
+    const x = await ve(ui)
+    expect([x.imagenes, x.botones]).toEqual([['panel-h1', 'panel-h2', 'panel-a1'], ['muestra-volver', 'muestra-volver-abajo']])
+    expect(x.dice).toContain('El panel | 6 historias y 3 hojas A4')
+    expect(dicen.at(-1)).toEqual(['', ''])
+    void ui.press({ key: 'muestra-volver' })
+    return undefined
+  }, async mira => {
+    expect((await ve(await mira())).imagenes).toEqual(['panel', 'consola'])
+    return 'La consola'
+  })).toContain('8 horas de Claude en 1 sesión')
+  expect([hace.length, m.fs.get(`${CASA}/d-137/resumen-otono-2026.html`)?.text.includes('/* consola.js */')]).toEqual([0, true])
+  const n = redibuja
+  await m.reloj.advance(3000)
+  expect(redibuja).toBeGreaterThan(n)
+  // las preguntas de Claude, como están
+  const suya = await monta([{ question: '¿Sigo?', header: 'Seguir', multiSelect: false, options: [{ label: 'Sí', description: 'a' }, { label: 'No', description: 'b' }] }])
+  expect(await suya.drawn()).toMatchObject({ type: 'engine' })
+  // y si faltan las imágenes, pregunta igual
+  hay = null
+  expect(await pide(async mira => {
+    expect((await ve(await mira())).imagenes).toEqual([])
+    return 'El panel'
+  })).toContain('8 horas de Claude')
 })

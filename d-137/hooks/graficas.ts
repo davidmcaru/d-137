@@ -72,7 +72,7 @@ export function tramoCascada(desde: number, hasta: number, t0: number, t1: numbe
 export const aLoAncho = (alto: number, s: string) => `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${alto}">${s}</svg>`
 export const por = (v: number) => `${(Math.min(1, Math.max(0, v)) * 100).toFixed(2)}%`
 const px = (v: number | string) => (typeof v === 'number' ? String(Math.round(v * 10) / 10) : v)
-const mueve = (dx?: number) => (dx ? ` transform="translate(${dx} 0)"` : '')
+const mueve = (dx?: number) => (dx ? ` transform="translate(${px(dx)} 0)"` : '')
 export const rect = (x: number | string, y: number, w: number | string, al: number, r: number, color: string, dx?: number) =>
   `<rect x="${px(x)}" y="${px(y)}" width="${px(w)}" height="${px(al)}" rx="${px(r)}" fill="${color}"${mueve(dx)}/>`
 export const texto = (x: number | string, y: number, t: string, tam: number, color: string, o: { negrita?: boolean; ancla?: 'start' | 'middle' | 'end'; dx?: number } = {}) =>
@@ -84,17 +84,48 @@ export const marcaDe = (va: number, y: number, al: number) =>
 const llena = (frac: number, y: number, al: number, color: string) =>
   (frac > 0 ? rect(0, y, al, al, al / 2, color) + rect(0, y, por(frac), al, al / 2, color) : '')
 
-// Las barras de las cinco fichas (17-dic; antes, de cuadritos). La de una cuota: lo gastado y, si se sabe, por
-// dónde va el tiempo; si lo lleno pasa la marca, vas por delante
+// Las barras de las fichas (17-dic; antes, de cuadritos). La de una cuota: lo gastado y, si se sabe, por dónde va el tiempo; si lo
+// lleno pasa la marca, vas por delante
 export type Barra = { barra: string; alto: number }
 export const lineal = (frac: number, color: string, va?: number): Barra =>
   ({ barra: aLoAncho(18, rect(0, 5, '100%', 8, 4, T.pista) + llena(frac, 5, 8, color) + (va === undefined ? '' : marcaDe(va, 2, 14))), alto: 18 })
-// La de una cuenta (las sesiones, lo que te toca y lo que hay en marcha): una parte por cada una, hasta `de`; si son
-// tantas que no se distinguirían, lisa
-export const contada = (n: number, de: number, color: string): Barra => {
-  let s = rect(0, 5, '100%', 8, 4, T.pista) + llena(n / Math.max(1, de), 5, 8, color)
-  if (de <= 24) for (let i = 1; i < de; i += 1) s += rect(por(i / de), 5, 2, 8, 0, T.tarjeta, -1)
-  return { barra: aLoAncho(18, s), alto: 18 }
+// La de «Hoy», en Cuota: lo de hoy en ámbar y, con una raya azul, lo que sueles gastar un día como hoy (1.8.0), la misma
+// raya de la tarjeta de «Cuándo lo usas», con un borde del color de la tarjeta, para que se vea encima de lo lleno y de lo vacío. La barra entera es lo que toca al día (la semana entre siete) o,
+// si algo la pasa, lo más: si lo lleno pasa la raya, has gastado más de lo que sueles
+export const AZUL_SUELE = '#a8e6ff'
+export const conSuele = (hoy: number, suele: number | null): Barra => {
+  const de = Math.max(100 / 7, hoy, suele ?? 0)
+  const v = por(Math.min(0.994, Math.max(0.006, (suele ?? 0) / de)))
+  return {
+    barra: aLoAncho(18, rect(0, 5, '100%', 8, 4, T.pista) + llena(hoy / de, 5, 8, '#e2b93b') +
+      (suele === null ? '' : rect(v, 1, 4, 16, 1.5, T.tarjeta, -2) + rect(v, 2, 2, 14, 1, AZUL_SUELE, -1))),
+    alto: 18,
+  }
+}
+// La de Todas, Decisión y Activo: una sola con todo lo que hay, un trozo por cada cosa y de su color (1.8.0). Hasta entonces, una fila por cosa, partida hasta el total: con 7 de 13 esperando, los huecos parecían un tope, y con 22 decisiones,
+// en un panel estrecho, eran rayas que no se leían. `ancho`, lo que mide más o menos: con él, cada trozo va partido en lo que cuenta (una
+// sesión, un agente), mientras cada parte mida 7 px; sin él, los trozos van lisos
+export const conjunta = (trozos: { n: number; color: string }[], ancho = 0): Barra => {
+  const van = trozos.filter(t => t.n > 0)
+  const total = Math.max(1, van.reduce((s, t) => s + t.n, 0))
+  const [y, al, r] = [4, 10, 5]
+  const corte = (x: number) => rect(por(x), y, 2, al, 0, T.tarjeta, -1)
+  let desde = 0
+  let s = ''
+  let cortes = ''
+  van.forEach((t, i) => {
+    const w = t.n / total
+    const primero = i === 0
+    const ultimo = i === van.length - 1
+    // redonda solo por las dos puntas de la barra entera
+    s += rect(por(desde), y, por(w), al, primero || ultimo ? r : 0, t.color)
+    if (primero && !ultimo) s += rect(por(w), y, r, al, 0, t.color, -r)
+    if (!primero && ultimo) s += rect(por(desde), y, r, al, 0, t.color)
+    if (ancho / total >= 7) for (let k = 1; k < t.n; k += 1) cortes += corte(desde + k / total)
+    desde += w
+    if (!ultimo) cortes += corte(desde)
+  })
+  return { barra: aLoAncho(18, s + cortes), alto: 18 }
 }
 // La de la semana en Cuota: partida en sus siete días, con lo de hoy en ámbar al final de lo gastado. Los nombres, si caben
 // (`ancho`, lo que mide más o menos); si no, sus iniciales
@@ -187,7 +218,6 @@ const txt = (x: number, y: number, t: string, o: { tam?: number; color?: string;
 // iría vacía (1-dic; antes, en una línea encima, con lo que sueles gastar a esa hora), y lo que
 // sueles, una raya azul en esa barra, en su misma escala: si te toca menos de lo que sueles, el verde no llega a la raya
 // (1-dic)
-export const AZUL_SUELE = '#a8e6ff'
 export function barrasCasillaSvg(hora: Tres, dia: Tres, modo: string, ancho: number,
   o: { queDia?: string; toca?: number; suele?: number } = {}): { svg: string; w: number; h: number } {
   const W = Math.max(180, Math.round(ancho))

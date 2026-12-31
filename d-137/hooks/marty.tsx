@@ -5,10 +5,10 @@
 import type { RenderElement } from 'claude-code'
 
 import type { Entrega, Ficha } from '../types'
-import { cuotas } from './calculos'
+import { cuotas, diasCuota, usoDia } from './calculos'
 import type { Acciones, Datos, El } from './comun'
 import {
-  abiertoDe, AMARILLO, bloqueTotales, cabecera, CIAN, corto, diaCorto, diaDicho, dibujo, duracion, ESTADOS, estadoDe, ficha, figuraEn, hace, hora, ico,
+  abiertoDe, AMARILLO, bloqueTotales, cabecera, corto, diaCorto, diaDicho, dibujo, duracion, ESTADOS, estadoDe, ficha, figuraEn, hace, hora, ico,
   insigniaCabe, marcaEn, mini, desdeDe, mmss, tiempoCorto,
   nombreArchivo, pct0, porFilaDe, pulsable, rejilla, tamFigura, tarjeta, toque, VERDE, vistaPasos,
 } from './comun'
@@ -19,7 +19,7 @@ import { AJUSTES, porNombre } from './ajustes'
 import { fichaDe, marcaFicha, genioDe } from './dibujos'
 import { delPeriodo, desdeValido, VENTANA } from './entregado'
 import { conRotulo, diaDe, esperaA, nombreDe, nombreTag, porPersonaje, restoDe } from './fichas'
-import { lineal, tramoCascada } from './graficas'
+import { lineal, porDias, tramoCascada } from './graficas'
 import { boton, chip, estadoEt, grueso, leyenda, mezcla, separador, T, unaVez, zonaLista } from './kit'
 import { selectorPersonajes } from './selector'
 
@@ -166,9 +166,11 @@ export function pestanaMarty(el: El, d: Datos, a: Acciones, cambiados: string[])
     filas: [
       { etiqueta: 'Contexto', valor: typeof yo.contexto === 'number' ? pct0(yo.contexto) : '—', ...lineal((yo.contexto ?? 0) / 100,
         (yo.contexto ?? 0) >= 85 ? ESTADOS.bloqueada.hex : (yo.contexto ?? 0) >= 60 ? AMARILLO : '#7cc4ff') },
-      // las dos cuotas, en vez de los pasos, que ya van en su tarjeta, y del gasto de hoy, que está en Cuota (17-dic)
+      // las dos cuotas, en vez de los pasos, que ya van en su tarjeta, y del gasto de hoy, que está en Cuota (17-dic); la semana, la misma
+      // de allí, partida en sus días y con lo de hoy en ámbar (1.8.0)
       { etiqueta: '5 h', valor: typeof van.horas === 'number' ? pct0(van.horas) : '—', ...lineal((van.horas ?? 0) / 100, VERDE, van.vaHoras) },
-      { etiqueta: 'Semana', valor: typeof van.semana === 'number' ? pct0(van.semana) : '—', ...lineal((van.semana ?? 0) / 100, CIAN, van.vaSemana) },
+      { etiqueta: 'Semana', valor: typeof van.semana === 'number' ? pct0(van.semana) : '—',
+        ...porDias({ usado: van.semana ?? 0, hoy: usoDia(d.global, diaDe(d.ahora)) ?? 0, va: van.vaSemana, dias: diasCuota(van.inicio, d.ahora), ancho: d.cols * 7.5 - 275 }) },
     ],
   })
   // mientras se elige, debajo de la ficha solo el selector

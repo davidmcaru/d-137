@@ -183,11 +183,13 @@ const MUESTRAS = {
 const MEDIAS: [string, string, number, string][] = [
   ['historico', 'Histórico', Infinity, 'tu media histórica'], ['ano', 'Año', 52, 'tu media del año'], ['mes', 'Mes', 4, 'tu media del mes'],
 ]
+// La que está elegida; la usa también la barra de «Hoy» (1.8.0)
+export const mediaElegida = (v?: string) => MEDIAS.find(m => m[0] === (v || 'mes')) ?? (MEDIAS[2] as [string, string, number, string])
 
 export function semanaAbierta(el: El, d: Datos, a: Acciones, cuota: Cuota, c: Cuotas): RenderElement {
   const { Box, Text } = el
   const vista = vistaDe(d.ui.semanaVista)
-  const media = MEDIAS.find(m => m[0] === (d.ui.semanaMedia || 'mes')) ?? (MEDIAS[2] as [string, string, number, string])
+  const media = mediaElegida(d.ui.semanaMedia)
   const cifras = d.ui.semanaCifras === true
   const conMedia = vista === 'vertical' || vista === 'horizontal'
   const hueco = anchoFiltros([...MEDIAS.map(m => ({ texto: m[1] })), { icono: 'ojo' }])

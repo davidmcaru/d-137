@@ -23,10 +23,10 @@ import { avisoDoc, enFicha, guardaCierre, guardaVeredicto, leeCierre, leeVeredic
 import { comprueba } from './comprueba'
 import {
   apuntaCuenta, carpeta, casa, comoDoc, conRotulo, datosSesion, diaDe, enlaceDe, guarda, guardaGlobal, guardaHechos, guardaHistorico,
-  guardaRegistro, idsEscritorio, leeGlobal, leeHechos, leeHistoricos, leeOtraCuenta, leeRegistros, leeTodas, maestraDe, migra, nombreDe, nombreTag,
+  guardaRegistro, idsEscritorio, leeGlobal, leeHechos, leeHistoricos, leeOtraCuenta, leeRegistros, leeTodas, leeTodo, maestraDe, migra, nombreDe, nombreTag,
   norm, repoDe, rotuloDe, TAGS,
 } from './fichas'
-import { delPeriodo, desplaza, guardaEntregado, juntaEntregas, leeEntregado } from './entregado'
+import { delPeriodo, desplaza, guardaEntregado, juntaEntregas, leeEntregado, leeEntregados } from './entregado'
 import { estaSemana, esteMes, historicoDe, juntaHechos, mesesDe, totalesDe } from './historico'
 import { informeHtml, informeTexto } from './informe'
 import { pendientesDe, respuestaDe } from './pajaro'
@@ -35,6 +35,11 @@ import {
 } from './reparto'
 import { panel } from './panel'
 import { rastroDe } from './rastro'
+import { cifrasDe, etiquetaDe, nombrePeriodo, periodoDicho, periodosDe } from './resumen'
+import type { Periodo } from './resumen'
+import { contesta, encimaDe, preguntaCon, preguntando } from './resumen-muestra'
+import { aspectoDicho, ASPECTOS, paginaDe } from './resumen-pagina'
+import type { Aspecto } from './resumen-pagina'
 import { siguienteVista } from './semana'
 import { analiza, anterioresDe, entregaDe, resumenDe, RUN, tocados } from './sesion'
 import type { Analisis } from './sesion'
@@ -127,8 +132,9 @@ const semanaMedia = atom({ plugin: 'd-137', key: 'semanaMedia' } as const, 'mes'
 const semanaCifras = atom({ plugin: 'd-137', key: 'semanaCifras' } as const, false)
 // Cuál de sus cuatro vistas (semana.tsx; 17-dic)
 const semanaVista = atom({ plugin: 'd-137', key: 'semanaVista' } as const, 'vertical')
-// La barra de arriba de Cuota, con el botón de su título, y la otra cuenta, si la hay (17-dic)
-const barraPortales = atom({ plugin: 'd-137', key: 'barraPortales' } as const, '')
+// La barra de arriba de Cuota, con el botón de su título, y la otra cuenta, si la hay (17-dic). Con otra clave desde la 1.8.0, que sale en «Hoy»:
+// las sesiones guardaban la que tenían puesta
+const barraPortales = atom({ plugin: 'd-137', key: 'barraArriba' } as const, '')
 const otraCuenta = atom({ plugin: 'd-137', key: 'otraCuenta' } as const, null as OtraCuenta | null)
 // La casilla pulsada de «Cuándo lo usas» (28-nov)
 const horaSel = atom({ plugin: 'd-137', key: 'horaSel' } as const, null as { fila: string; hora: number } | null)
@@ -903,6 +909,45 @@ async function informe($: any): Promise<string> {
   await $.fs.write(ruta, informeHtml(meses, t, ahora, { pdf }))
   void abreArchivo($, ruta, false)
   return informeTexto(meses, t, ruta.replace(/\//g, '\\'))
+}
+// El resumen de un trimestre o de un año: sale solo cuando se pide, y pregunta de cuándo, si hay más de uno, y con qué aspecto,
+// salvo lo que ya venga escrito detrás de la orden. Si se cierra la pregunta, no se hace. Los aspectos se preguntan enseñando cómo
+// queda cada uno: resumen-muestra.tsx
+const COMO_SE_PIDE = 'Sin preguntas, se pide así: `/resumen otoño panel` (o `verano 2026`, `2026`…; y el aspecto, `panel` o `consola`).'
+type Pedido = { p: Periodo; aspecto: Aspecto }
+async function pideResumen($: any, texto: string): Promise<Pedido | string> {
+  const hs = await leeHistoricos($)
+  const ahora = await $.clock.now()
+  const hay = periodosDe(hs, ahora)
+  let dicho = periodoDicho(texto, hs, ahora)
+  let aspecto = aspectoDicho(texto)
+  if (!dicho && !hay.length) return 'Aún no hay ni tres días de trabajo guardados: todavía no hay nada que resumir.'
+  try {
+    if (!dicho && hay.length === 1) dicho = { p: hay[0] as Periodo, hay: true }
+    if (!dicho) dicho = periodoDicho(await $.ui.ask('¿De cuándo quieres el resumen?', { header: 'Periodo', options: hay.map(p => etiquetaDe(p, ahora)) }), hs, ahora)
+    if (!dicho) return `No he entendido de cuándo lo quieres. ${COMO_SE_PIDE}`
+    if (!dicho.hay) return `De ${nombrePeriodo(dicho.p)} no hay nada guardado.${hay.length ? ` Hay de: ${hay.map(nombrePeriodo).join(' · ')}.` : ''}`
+    if (!aspecto) {
+      const cartas = (['panel', 'consola'] as const).map(x => ({ nombre: ASPECTOS[x].nombre, dice: ASPECTOS[x].dice, muestra: x }))
+      aspecto = aspectoDicho(await preguntaCon($, '¿Con qué aspecto?', 'Aspecto', [cartas], 'Son de muestra, con datos inventados.'))
+    }
+    if (!aspecto) return `No he entendido con qué aspecto lo quieres. ${COMO_SE_PIDE}`
+  } catch {
+    return `No he hecho el resumen. ${COMO_SE_PIDE}`
+  }
+  return { p: dicho.p, aspecto }
+}
+// Lo hace, lo deja en la carpeta del mod y lo abre en el navegador; esto es lo que se dice en el chat
+async function resumen($: any, { p, aspecto }: Pedido): Promise<string> {
+  const ahora = await $.clock.now()
+  const [hs, regs, asignados, entregados] = await Promise.all([leeHistoricos($), leeTodo<Registro>($, 'registro'), leeAsignados($), leeEntregados($)])
+  const r = cifrasDe(p, { hs, regs, asignados, entregados, ahora })
+  const ruta = `${await carpeta($)}/resumen-${p.id}.html`
+  await $.fs.write(ruta, await paginaDe($, r, { aspecto, ahora }))
+  void abreArchivo($, ruta, false)
+  const h = Math.round(r.total.h)
+  return `Resumen de ${nombrePeriodo(p)}: ${h} ${h === 1 ? 'hora' : 'horas'} de Claude en ${r.total.ses} ${r.total.ses === 1 ? 'sesión' : 'sesiones'}. ` +
+    `Se abre en el navegador, en historias; con «En A4», el documento, en claro o en oscuro, y «Guardar en PDF».\n${ruta.replace(/\//g, '\\')}`
 }
 // Escribe en la caja del mensaje donde esté el cursor, sin borrar lo que hubiera (28-oct: «que inserte ese texto
 // sin borrarme lo del chat»; antes iba encima, con el modo «replace»), con un espacio a cada lado si quedaría pegado a
@@ -1785,6 +1830,11 @@ export const register: Register = (on, opciones) => {
       argumentHint: '[texto]',
     })
     await $.command.register({ name: 'historico', description: 'Informe por meses de todas las sesiones, también de las cerradas y las borradas' })
+    await $.command.register({
+      name: 'resumen',
+      description: 'El resumen de un trimestre o de un año, en historias y en A4, con el aspecto que elijas',
+      argumentHint: '[otoño | 2026] [panel | consola]',
+    })
     void $.ui.open({ id: PANE, title: 'D-137' })
     let latidos = 0
     $.clock.every(LATIDO, () => {
@@ -1829,7 +1879,8 @@ export const register: Register = (on, opciones) => {
     void sigueVista($)
     $.clock.every(1000, () => {
       void sigueVista($)
-      $.ui.invalidate('ui.render')
+      // (con la pregunta del resumen abierta, no: cada dibujo nuevo le cambia los botones por debajo, y la app se queda con los de antes)
+      if (!preguntando()) $.ui.invalidate('ui.render')
     })
 
     return next(e)
@@ -1888,6 +1939,21 @@ export const register: Register = (on, opciones) => {
     })
 
     return { text: 'Estoy leyendo las sesiones que faltan en el histórico: el informe se abre solo en cuanto acabe.' }
+  })
+
+  // El resumen: pregunta primero y, si faltan sesiones por leer, también se hace por su cuenta al acabar
+  on('command.run', { command: 'resumen' }, async ($, e) => {
+    const que = await pideResumen($, String(e.args ?? ''))
+    if (typeof que === 'string') return { text: que }
+    const falla = 'No se pudo hacer el resumen.'
+    if (!(await porLeer($)).length) return { text: await resumen($, que).catch(() => falla) }
+    $.clock.after(100, () => {
+      void importaHistorico($, true)
+        .then(() => resumen($, que))
+        .catch(() => avisa($, falla))
+    })
+
+    return { text: 'Estoy leyendo las sesiones que faltan en el histórico: el resumen se abre solo en cuanto acabe.' }
   })
 
   // Los turnos de los subagentes también pasan por aquí (con su agentId): el estado, los pasos y el plan son del bucle
@@ -2137,7 +2203,9 @@ export const register: Register = (on, opciones) => {
   // los dos frenos; después, lo que se queda en segundo plano y lo entregado
   on('tool.call', async ($, e, next) => {
     const herramienta = String(e.tool)
+    // (lo que pregunta este mod no es un paso de Claude)
     if (herramienta.startsWith(SUYAS)) return next(e)
+    if (next.origin.plugin === PANE) return contesta(e, next)
     const x = e as unknown as Record<string, unknown>
     if (EDITAN.includes(herramienta)) {
       const parada = await frena($, x as { file_path?: string; notebook_path?: string })
@@ -2255,6 +2323,9 @@ export const register: Register = (on, opciones) => {
     $.ui.invalidate('ui.render')
     return next(e)
   })
+
+  // Encima de la pregunta del resumen, cómo queda cada aspecto; las de Claude, como están
+  on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => encimaDe($, e, next))
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     // (la terminal no pinta dibujos: su Svg deja un hueco, y sin él cada pieza sabe dibujarse con letras)

@@ -90,23 +90,59 @@ export function historicoDe(previo: Historico | null, an: Analisis, r: Registro 
   }
 }
 
-const costeDe = (h: Historico) => suma(Object.values(h.dias).map(x => x.usd))
+export const costeDe = (h: Historico) => suma(Object.values(h.dias).map(x => x.usd))
 const pesoDe = (h: Historico) => suma(Object.values(h.dias).map(x => x.peso))
+// Lo que vale el peso en las que tienen su coste, para las que no lo tienen
+export const precioDe = (hs: Historico[]) => {
+  const con = hs.filter(h => costeDe(h) > 0)
+  return suma(con.map(costeDe)) / (suma(con.map(pesoDe)) || 1)
+}
 // Las que cuentan: las que gastaron algo. Una que sigue de otra ya trae lo de aquella, también su coste (la app lo arrastra de
 // una a otra), así que la de antes no cuenta aparte, salvo los días posteriores al último que trae la otra: si no la reabrió
 // la app, sino que de ella salió otra, puede seguir trabajando. Hasta el 28-dic no contaba ninguno
-const cuentan = (hs: Historico[]) => {
+export const cuentan = (hs: Historico[]) => {
   const trae = new Map<string, string>()
   for (const h of hs) {
     const ultimo = Object.keys(h.dias).sort().pop() ?? ''
     for (const s of h.sigue ?? []) if (ultimo > (trae.get(s) ?? '')) trae.set(s, ultimo)
   }
-  return hs.map(h => {
+  const van = hs.map(h => {
     const hasta = trae.get(h.id.toLowerCase())
     if (!hasta) return h
     const [a = 0, m = 1, d = 1] = hasta.split('-').map(Number)
     return { ...h, inicio: Math.max(h.inicio, new Date(a, m - 1, d + 1).getTime()), dias: Object.fromEntries(Object.entries(h.dias).filter(([x]) => x > hasta)) }
-  }).filter(h => Object.values(h.dias).some(x => x.tok > 0 || x.usd > 0))
+  }).filter(tieneAlgo)
+  return sinRepetir(van, new Map(hs.map(h => [h.id.toLowerCase(), h])))
+}
+const tieneAlgo = (h: Historico) => Object.values(h.dias).some(x => x.tok > 0 || x.usd > 0)
+// Si de una misma salieron dos (una aparte, y la que hizo la app al reabrirla), las dos traen lo de aquella: eso cuenta una vez, en
+// la que acabó antes, y de la otra, esos días, solo lo que hizo de más. Hasta el 31-dic contaba en las dos
+function sinRepetir(van: Historico[], todas: Map<string, Historico>): Historico[] {
+  const ahora = new Map(van.map(h => [h.id, h]))
+  const ultimo = (h: Historico) => Object.keys(h.dias).sort().pop() ?? ''
+  const salieron = new Map<string, Historico[]>()
+  for (const h of van) for (const s of h.sigue ?? []) salieron.set(s, [...(salieron.get(s) ?? []), h])
+  for (const [de, suyas] of salieron) {
+    const base = todas.get(de.toLowerCase())
+    if (!base || suyas.length < 2) continue
+    const ya = new Set<string>()
+    for (const { id } of [...suyas].sort((x, y) => ultimo(x).localeCompare(ultimo(y)) || x.id.localeCompare(y.id))) {
+      const h = ahora.get(id) as Historico
+      const dias = Object.entries(h.dias).flatMap(([d, x]): [string, DiaHistorico][] => {
+        const b = ya.has(d) ? base.dias[d] : undefined
+        if (!b) return [[d, x]]
+        const menos = (k: 'usd' | 'peso' | 'tok' | 'activa' | 'archivos') => Math.max(0, x[k] - b[k])
+        // (con menos de un 1 % de más, ese día no hizo nada suyo)
+        return menos('tok') <= x.tok * 0.01 ? [] : [[d, { ...x, usd: menos('usd'), peso: menos('peso'), tok: menos('tok'), activa: menos('activa'), archivos: menos('archivos') }]]
+      })
+      for (const d of Object.keys(h.dias)) ya.add(d)
+      const primero = dias.map(([d]) => d).sort()[0]
+      if (dias.length < Object.keys(h.dias).length) {
+        ahora.set(id, { ...h, dias: Object.fromEntries(dias), inicio: primero ? Math.max(h.inicio, new Date(`${primero}T00:00:00`).getTime()) : h.inicio })
+      } else ahora.set(id, { ...h, dias: Object.fromEntries(dias) })
+    }
+  }
+  return van.map(h => ahora.get(h.id) as Historico).filter(tieneAlgo)
 }
 // El tiempo que estuvo abierta dentro de un mes
 function enElMes(desde: number, hasta: number, mes: string) {
@@ -120,8 +156,7 @@ export type EnMes = { id: string; nombre: string; usd: number; tok: number; acti
 export type Mes = Cuenta & { mes: string; sesiones: EnMes[] }
 export function mesesDe(todas: Historico[], ahora: number, vivas: Set<string>): Mes[] {
   const hs = cuentan(todas)
-  const conCoste = hs.filter(h => costeDe(h) > 0)
-  const precio = suma(conCoste.map(costeDe)) / (suma(conCoste.map(pesoDe)) || 1)
+  const precio = precioDe(hs)
   const meses = new Map<string, Mes>()
   for (const h of hs) {
     const coste = costeDe(h)
@@ -172,8 +207,7 @@ export function esteMes(todas: Historico[], ahora: number, vivas: Set<string>): 
 // horas, en la parte del día que queda. Lo más largo de ese día solo cuenta si la mayor parte fue después
 export function estaSemana(todas: Historico[], registros: Registro[], desde: number, ahora: number, vivas: Set<string>): TotalesHistorico {
   const hs = cuentan(todas)
-  const conCoste = hs.filter(h => costeDe(h) > 0)
-  const precio = suma(conCoste.map(costeDe)) / (suma(conCoste.map(pesoDe)) || 1)
+  const precio = precioDe(hs)
   const dia0 = diaDe(desde)
   const hora0 = new Date(desde).getHours()
   const hoy = diaDe(ahora)

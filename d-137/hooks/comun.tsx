@@ -10,6 +10,7 @@ import type {
   TotalesHistorico,
 } from '../types'
 import { icono, marty as martyQuieto } from './dibujos'
+import { conjunta } from './graficas'
 import type { Barra } from './graficas'
 import { anchoTexto, boton, chip, esc, plegarK, separador, svgPulsable, T } from './kit'
 
@@ -333,15 +334,18 @@ export function cabecera(el: El, o: {
   )
 }
 
-// La ficha de arriba, igual de alta y ancha en las cinco pestañas: el dibujo en su marco, la línea de arriba grande y
-// en negrita, el nombre debajo (con lo que se diga delante, `antesNombre`: el botón pequeño del enlace en Sesión) y tres
-// filas con su barra lineal y su cifra (graficas.ts; hasta el 17-dic, de cuadritos). Desplegada (la de Marty), debajo de una raya y a todo lo ancho, lo que se diga (`abajo`)
+// La ficha de arriba, igual en las cinco pestañas: el dibujo en su marco, la línea de arriba grande y en negrita, el nombre debajo (con lo que
+// se diga delante, `antesNombre`: el botón pequeño del enlace en Sesión) y tres filas con su barra lineal y su cifra (`filas`: Marty y Cuota;
+// graficas.ts; hasta el 17-dic, de cuadritos) o una sola barra con todo y su leyenda (`partes`: Todas, Decisión y Activo; desde la 1.8.0).
+// Desplegada (la de Marty), debajo de una raya y a todo lo ancho, lo que se diga (`abajo`)
 //
 // La línea de arriba (9-nov: en un panel estrecho, o con un nombre largo, la carpeta echaba fuera el botón de
 // plegar): el botón, siempre a la derecha y entero; el título («quién · lo suyo»), hasta el 60 % de la fila; lo de la
 // derecha (`derecha`: la carpeta de Sesión, los avisos de Decisión, las cuentas de Activo), en lo que quede, que se acorta
 // solo; y el título, en lo que eso no use, cortado con «…» si no cabe
 export type FilaFicha = { etiqueta: string; valor: string } & Barra
+// Lo que cuenta una ficha de una sola barra: cuántas hay, su color y, en la leyenda, su nombre y su cifra. Lo que está a cero no sale
+export type Parte = { n: number; color: string; nombre: string; cifra: string }
 export type Titulo = { quien: string; estado: string; color: string }
 // lo de la derecha de la línea de arriba, para el sitio que tiene (en px): lo que se pinta y lo que mide, o nada
 export type Derecha = (max: number) => { el: unknown; ancho: number } | null
@@ -350,9 +354,53 @@ export type Derecha = (max: number) => { el: unknown; ancho: number } | null
 export const anchoColumnaFicha = (cols: number) => Math.max(80, Math.round(cols * 7.9 - 165))
 const PLEGAR = 26
 const HUECO = 7
+// El margen de la derecha de las cifras de una ficha (su «xl»)
+const MARGEN_FICHA = 26
+// Una sola barra y, debajo, qué es cada color, con la cifra pegada a su nombre (a la derecha del todo, quedaba
+// más cerca del nombre de al lado). La leyenda, en una fila si caben todas, cada una a lo suyo; si no, en columnas
+// iguales, para que una fila case con la de abajo, las justas para que haya las menos filas. Con más de dos filas, juntas, que si no la ficha crecería
+//
+// La barra, partida en lo que cuenta si mide más de ANCHA, con el panel a partir de unos 480 px; en uno estrecho, donde las partes no se distinguirían,
+// un trozo entero por color
+const CUADRITO = 8
+const HUECO_LEYENDA = 14
+const ANCHA = 300
+function unaBarra(el: El, key: string, partes: Parte[], col: number): RenderElement[] {
+  const { Box, Text } = el
+  const van = partes.filter(p => p.n > 0)
+  if (!van.length) return []
+  const w = col - MARGEN_FICHA + 14
+  const { barra, alto } = conjunta(van, w < ANCHA ? 0 : w)
+  const largos = van.map(p => CUADRITO + 2 * HUECO + anchoTexto(p.nombre, 12) + anchoTexto(p.cifra, 12, true))
+  const enUna = largos.reduce((s, x) => s + x, 0) + HUECO_LEYENDA * (van.length - 1) <= w
+  let porFila = enUna ? van.length : 1
+  for (let c = 2; !enUna && c <= van.length; c += 1) {
+    if (Math.max(...largos) * c + HUECO_LEYENDA * (c - 1) <= w && Math.ceil(van.length / c) < Math.ceil(van.length / porFila)) porFila = c
+  }
+  const sitio = enUna ? { flexGrow: 1 } : { flexGrow: 1, width: 1, minWidth: 0 }
+  const filas: Parte[][] = []
+  for (let i = 0; i < van.length; i += porFila) filas.push(van.slice(i, i + porFila))
+  const leyenda = filas.map((fila, i) => (
+    <Box key={`${key}-ley-${i}`} flexDirection="row" gap="md" paddingRight="xl">
+      {fila.map(p => (
+        <Box key={`${key}-ley-${p.color}`} flexDirection="row" alignItems="center" gap="xs" {...sitio}>
+          {dibujo(el, `<svg xmlns="http://www.w3.org/2000/svg" width="${CUADRITO}" height="${CUADRITO}" viewBox="0 0 8 8"><rect width="8" height="8" rx="2.5" fill="${p.color}"/></svg>`,
+            CUADRITO, CUADRITO, p.nombre)}
+          <Box flexShrink={1} minWidth={0}><Text size="footnote" color={T.t3} wrap="truncate-end">{p.nombre}</Text></Box>
+          <Box flexShrink={0}><Text size="footnote" weight="bold" color={T.t1} tabular>{p.cifra}</Text></Box>
+        </Box>
+      ))}
+      {Array.from({ length: porFila - fila.length }, (_, j) => <Box key={`${key}-ley-h${j}`} flexGrow={1} width={1} minWidth={0} />)}
+    </Box>
+  ))
+  return [
+    <Box key={`${key}-barra`} flexDirection="column" paddingRight="xl">{dibujoAncho(el, barra, alto, van.map(p => `${p.nombre}: ${p.cifra}`).join(', '))}</Box>,
+    ...(filas.length > 2 ? [<Box key={`${key}-ley`} flexDirection="column">{leyenda}</Box>] : leyenda),
+  ]
+}
 export function ficha(el: El, o: {
   key: string; dibujo: unknown; titulo: Titulo; derecha?: Derecha; plegable?: { clave: string; abierto: boolean; a: Acciones };
-  nombre: string; filas: FilaFicha[]; cols: number;
+  nombre: string; filas?: FilaFicha[]; partes?: Parte[]; cols: number;
   debajo?: unknown; marca?: unknown; marco?: { fondo: string; borde: string }; abajo?: unknown; antesNombre?: unknown
 }): RenderElement {
   const { Box, Text } = el
@@ -362,7 +410,8 @@ export function ficha(el: El, o: {
   const der = o.derecha ? o.derecha(Math.max(0, col - fijo - HUECO - Math.min(entero, Math.round(col * 0.6)))) : null
   const maxTitulo = Math.max(0, col - fijo - (der ? der.ancho + HUECO : 0))
   // la columna de las cifras, la de la más larga, para que las tres barras midan lo mismo
-  const cifras = Math.max(6, ...o.filas.map(f => Math.ceil(f.valor.length * 0.9)))
+  const filas = o.filas ?? []
+  const cifras = Math.max(6, ...filas.map(f => Math.ceil(f.valor.length * 0.9)))
   // la cifra, a la derecha de su hueco y con el margen del bloque de abajo: así acaban en el mismo sitio, sea cual sea
   // su ancho (28-oct: con «0» en Decisión y Activo no casaban; con «59 %», por casualidad, sí)
   const fila = (f: FilaFicha) => (
@@ -399,7 +448,7 @@ export function ficha(el: El, o: {
               <Box flexShrink={1} minWidth={0}><Text size="footnote" color={T.t3} wrap="truncate-end">{o.nombre}</Text></Box>
             </Box>
           ) : o.nombre ? <Text size="footnote" color={T.t3} wrap="truncate-end">{o.nombre}</Text> : null}
-          {o.filas.map(fila)}
+          {o.partes ? unaBarra(el, o.key, o.partes, col) : filas.map(fila)}
         </Box>
       </Box>
       {o.abajo ? separador(el, `${o.key}-raya`) : null}

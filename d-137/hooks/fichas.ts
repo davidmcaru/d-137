@@ -149,6 +149,24 @@ export async function guarda($: any, f: Ficha) {
   await $.fs.write(`${await carpeta($)}/${f.id}.json`, JSON.stringify(f))
 }
 
+// Todo lo de una carpeta de las nuestras, para el resumen (resumen.ts): lo que no se pueda leer, sin ello
+export async function leeTodo<T extends object>($: any, dir: string): Promise<T[]> {
+  const ruta = `${await carpeta($)}/${dir}`
+  let lista: { name: string; kind: string }[] = []
+  try {
+    lista = await $.fs.list(ruta)
+  } catch {
+    return []
+  }
+  const l = await Promise.all(lista.filter(f => f.kind === 'file' && f.name.endsWith('.json')).map(async f => {
+    try {
+      return JSON.parse(await $.fs.read(`${ruta}/${f.name}`)) as T
+    } catch {
+      return null
+    }
+  }))
+  return l.filter((x): x is Awaited<T> & T => !!x && typeof x === 'object')
+}
 // El registro de cada sesión: los de la última semana y pico, para «Cuota» (lo de las sesiones ya cerradas, también)
 export async function leeRegistros($: any): Promise<Registro[]> {
   const dir = `${await carpeta($)}/registro`

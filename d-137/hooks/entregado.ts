@@ -3,7 +3,7 @@
 // enlace en la app (local_…), que no cambia aunque la app la reabra con otro id ni con /clear; fuera de la app, su id.
 // Cada sesión escribe solo el suyo: d-137/entregado/<clave>.json. Lo que se ve lo elige el periodo de su tarjeta
 import type { Entrega, Entregado } from '../types'
-import { carpeta, norm } from './fichas'
+import { carpeta, leeTodo, norm } from './fichas'
 
 export const DIR_ENTREGADO = 'entregado'
 // Lo que se guarda como mucho de una sesión: lo más nuevo
@@ -40,6 +40,11 @@ export async function leeEntregado($: any, clave: string): Promise<Entregado | n
       return undefined
     }
   }
+}
+// Lo guardado de todas las sesiones, para el resumen
+export async function leeEntregados($: any): Promise<Entregado[]> {
+  const l = await leeTodo<Entregado>($, DIR_ENTREGADO)
+  return l.filter(g => Array.isArray(g.lista))
 }
 export async function guardaEntregado($: any, g: Entregado) {
   await $.fs.write(`${await carpeta($)}/${DIR_ENTREGADO}/${archivoDe(g.clave)}.json`, JSON.stringify({ ...g, lista: g.lista.slice(-TOPE) }))

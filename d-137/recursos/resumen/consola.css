@@ -1,0 +1,12 @@
+/* La consola: letra de máquina, un marco fino y barras hechas de cuadros; el documento, en claro o en oscuro */
+.h, .hoja { font-family: var(--mono); font-variant-ligatures: none; }
+.h, html[data-tono="oscuro"] .hoja { background: #0c0c0c; color: #ebebe8; --fondo: #0c0c0c; --t2: #a9a9a4; --t3: #7f7f7a; --borde: #3a3a37; --pista: #242422; --ok: #5cc995; --aviso: #e6bd55; --cian: #bdf0ff; --morado: #a78bfa; --rojo: #ee7268; --azul: #8cc8ff; --sobre: #0c0c0c; }
+.hoja { background: #fff; color: #1a1a18; --fondo: #fff; --t2: #5a5a55; --t3: #7c7c75; --borde: #c9c9c3; --pista: #e9e9e5; --ok: #1f8a58; --aviso: #b27600; --cian: #0b7285; --morado: #6b4fd6; --rojo: #c0392b; --azul: #1f6fc4; --sobre: #fff; }
+.h { font-size: 46px; line-height: 1.4; } .hoja { padding: 46px 48px 0; font-size: 13.4px; line-height: 1.5; }
+.orden { color: var(--cian); font-weight: 700; } .orden::before { content: '› '; color: var(--ok); } .pal { color: var(--t3); }
+.h .orden { font-size: 58px; line-height: 1.26; white-space: nowrap; } .term { position: absolute; left: 64px; top: 104px; bottom: 104px; width: 952px; display: flex; flex-direction: column; justify-content: space-between; }
+.cur { display: inline-block; width: .58em; height: 1.08em; margin-left: .06em; vertical-align: -.2em; background: var(--cian); }
+.cu { display: flex; gap: var(--g, 6px); } .cu i { flex: 1; height: var(--al, 46px); border-radius: var(--r, 5px); background: var(--pista); } .cu i.si { background: var(--c, var(--cian)); } .hoja .cu { --g: 3px; --r: 3px; }
+.marco3 { position: relative; border: 3px solid var(--borde); border-radius: 22px; } .marco3 > em { position: absolute; left: .7em; top: 0; transform: translateY(-54%); padding: 0 .45em; font-style: normal; color: var(--t2); background: var(--fondo); white-space: nowrap; } .hoja .marco3 { border-width: 1px; border-radius: 9px; }
+.hoja h1 { font: 800 30px/1.2 var(--mono); letter-spacing: -.045em; } .hoja .orden { display: block; margin: 30px 0 14px; font-size: 16px; } .hoja .orden:first-child { margin-top: 0; }
+.hoja > footer { position: absolute; left: 48px; right: 48px; bottom: 30px; display: flex; justify-content: space-between; font-size: 11.2px; color: var(--t3); }

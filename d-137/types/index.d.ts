@@ -270,8 +270,8 @@ declare module 'claude-code' {
       semanaCifras: boolean
       // cuál de sus vistas se ve: vertical, horizontal, tramos o linea (17-dic)
       semanaVista: string
-      // la barra de arriba de Cuota: hoy, pasada u otra; vacía, la otra cuenta si la hay y, si no, hoy (17-dic)
-      barraPortales: string
+      // la barra de arriba de Cuota: hoy, pasada u otra; vacía, hoy (17-dic; hasta la 1.7.2 se llamaba barraPortales, y vacía era la otra cuenta)
+      barraArriba: string
       // la otra cuenta de Claude de este PC, si hay más de una (17-dic)
       otraCuenta: OtraCuenta | null
       confirma: string

@@ -1,0 +1,6 @@
+/* Lo que comparten los dos aspectos sencillos, El panel y La consola */
+.h h1, .h h2, .h p, .hoja :is(h1, h2, h3, p, figure) { margin: 0; }
+.pos { position: absolute; } .n { font-variant-numeric: tabular-nums; } .uno { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* en las semanas de un año, sueltos: el mes, debajo de su barra, y la cifra, encima de la más alta */
+.eje { position: absolute; left: 0; bottom: 0; color: var(--t2); } .tope { position: absolute; left: 50%; bottom: 100%; translate: -50% 0; margin-bottom: 3px; white-space: nowrap; font-size: 12.6px; }
+.hoja figure img { display: block; width: 100%; height: 100%; object-fit: cover; }

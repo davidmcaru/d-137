@@ -51,8 +51,8 @@ que te ha entregado (hoy, esta semana o todo), para abrirlo con un clic.
 
 ### Todas: ¿cuál me necesita?
 
-Todas las sesiones: cuáles trabajan, esperan o están bloqueadas, cuánto llevan así, quién espera a quién y lo que
-necesita de ti, por orden. Y lo gastado por todas las que ha habido, aunque se borren.
+Todas las sesiones, en una barra y en casillas: cuáles trabajan, cuáles te esperan y cuáles están bloqueadas y por quién, y
+cuánto llevan así. Debajo, lo que necesita de ti, por orden. Y lo gastado por todas las que ha habido, aunque se borren.
 
 En su ficha, tres botones con su skill, que viene con el mod: [Doc](#doc) prepara los trabajos y comprueba los cierres;
 [Pendientes](d-137/skills/pendientes/SKILL.md) repasa lo que queda por hacer y por contestar, sin tocar nada; y
@@ -77,7 +77,7 @@ terminal o páralo. Y lo que han tardado y gastado los subagentes.
 
 ### Cuota: ¿cuánto me queda?
 
-La cuota: hoy, las 5 horas y la semana, si vas por encima o por debajo de su ritmo, lo que gasta cada sesión (en %, en
+La cuota: hoy, con lo que sueles gastar un día como hoy, las 5 horas y la semana, si vas por encima o por debajo de su ritmo, lo que gasta cada sesión (en %, en
 tokens o en dólares), a qué horas lo usas (en todo el histórico, el último año, el último mes o esta semana, cada casilla con
 su detalle, y lo que te toca cada hora para llegar al 100 % antes de que se renueve) y lo que ha hecho cada una (hoy, esta
 semana, este mes, este año o todo). El botón del título cambia la primera barra por la semana pasada o, si usas dos cuentas en
@@ -91,6 +91,22 @@ Y la semana, día a día, de cuatro maneras, con lo que te toca gastar cada día
   <source media="(prefers-reduced-motion: reduce)" srcset="Capturas/semana-quieta.webp">
   <img src="Capturas/semana.webp" alt="La semana, día a día, en sus cuatro vistas: en columnas, en filas, en una sola barra y en una línea con lo que llevas y a dónde llegarías" width="580">
 </picture></p>
+
+### Y el resumen: ¿cómo ha ido el trimestre?
+
+`/resumen` hace una página con tu trimestre, o con tu año: las horas de Claude, tu racha más larga, el día que más, las sesiones
+que más trabajaron, con su personaje, y qué eliges cuando te pregunta. Son historias que pasan solas y, con «En A4», un documento
+de tres hojas, en claro o en oscuro, para guardarlo en PDF. Tiene dos aspectos, y antes de hacerlo te enseña cómo queda con cada
+uno, para que elijas mirando:
+
+<img src="Capturas/resumen.webp" alt="La pregunta de /resumen, en el chat. Encima, cómo queda con El panel y con La consola: dos historias y una hoja de cada uno. Debajo, las dos respuestas, con lo que es cada una" width="580">
+
+Y esto es lo que sale, entero, con sus seis historias y sus tres hojas: a la izquierda, con El panel; a la derecha, con La consola.
+
+<p>
+  <img src="Capturas/resumen-panel.webp" alt="El resumen de un otoño con El panel: la portada con los personajes, las horas de cada mes, la racha de 17 días, las sesiones que más trabajaron, qué eliges cuando te pregunta y todo de un vistazo; y, debajo, las tres hojas del documento" width="49%">
+  <img src="Capturas/resumen-consola.webp" alt="El mismo resumen con La consola: letra de máquina y barras de cuadritos, como una terminal, y sus tres hojas" width="49%">
+</p>
 
 *Las capturas llevan datos de ejemplo.*
 
@@ -276,7 +292,8 @@ Claude Code aún no ha dicho cuándo se renueva tu cuota semanal, el mod supone 
 ## Cómo está hecho
 
 - TypeScript, sin dependencias ni imágenes: cada dibujo es una rejilla de píxeles escrita en el código y pintada en
-  SVG.
+  SVG. Lo único de fuera son las dos letras del resumen, Inter y JetBrains Mono, con
+  [su licencia](d-137/recursos/resumen/letras/OFL.txt).
 - Cada sesión deja su ficha en `~/.claude/d-137` cada 3 segundos, y el panel de cada una lee las de todas.
 - Las pruebas usan el banco de pruebas de Claude Code: [`Herramientas/d-137.test.tsx`](Herramientas/d-137.test.tsx) y
   [`Herramientas/barra.test.tsx`](Herramientas/barra.test.tsx).
@@ -319,6 +336,9 @@ summary against your disk, git and what the session really did: a file or a comm
 about, a question you never answered, a server still running, uncommitted work. Its tile then says *Lista* (ready) or how many
 problems it has. The check itself runs on your PC, so all it costs is Doc's reply, and it never closes or deletes a session. Call
 it with `/d-137:doc`.
+
+`/resumen` turns your quarter, or your whole year, into a page: stories that play on their own, and a three-page A4 document to save
+as a PDF, light or dark, in one of two looks. It shows you both before you pick one.
 
 There is a second mod, installed on its own: a bar of pixel-art buttons above the prompt, in folders, each one writing the
 prompt you use most. It ships with a sample in Spanish, and yours go in `~/.claude/barra/botones.json`, read again as soon as

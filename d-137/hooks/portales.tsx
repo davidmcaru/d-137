@@ -5,23 +5,24 @@ import type { RenderElement } from 'claude-code'
 
 import type { Cuota, Ficha } from '../types'
 import {
-  barraDe, cuotas, deEstaCuenta, deOtraCuenta, detalleHora, diasCuota, gastadoDesde, horasDe, porSesion, puntosPorDolar, ritmo, semanaPasada, tocaHasta, usoDia,
+  barraDe, cuotas, deEstaCuenta, deOtraCuenta, detalleHora, diasCuota, gastadoDesde, horasDe, mediaDelDia, porSesion, puntosPorDolar, ritmo, semanaPasada, tocaHasta,
+  usoDia,
 } from './calculos'
 import type { FilaHoras, ModoHoras, SemanaCuota } from './calculos'
 import type { Acciones, Datos, El, FilaFicha } from './comun'
 import {
-  AMARILLO, cabecera, CIAN, COLOR_ESTA, corto, diaCorto, diaDicho, dibujo, dibujoLleno, dolares, esEsta, ficha, figuraEn, hora,
+  cabecera, CIAN, COLOR_ESTA, corto, diaCorto, diaDicho, dibujo, dibujoLleno, dolares, esEsta, ficha, figuraEn, hora,
   interiorTarjeta, millones, mini, pct, pct0, plural, tarjeta, VERDE,
 } from './comun'
 import { fijaDe, spriteDe } from './dibujos'
 import { diaDe } from './fichas'
 import {
-  ALTO_HORAS, barrasCasillaSvg, COLORES_TOCA, dosBarrasSvg, ejeHorasSvg, escalaHorasSvg, filaHorasSvg, lineal, porDias,
+  ALTO_HORAS, barrasCasillaSvg, COLORES_TOCA, conSuele, dosBarrasSvg, ejeHorasSvg, escalaHorasSvg, filaHorasSvg, lineal, porDias,
 } from './graficas'
 import { anchoFiltro, anchoFiltros, anchoTexto, barra, filtro, icono, separador, svgPulsable, T, toque, zonaMapa } from './kit'
 import { MARTYS } from './martys'
 import { RESERVA } from './personajes'
-import { semanaAbierta } from './semana'
+import { mediaElegida, semanaAbierta } from './semana'
 
 const colorDe = (tag: string) => (tag === 'Doc' ? spriteDe(tag) : MARTYS.find(m => m.tag === tag) ?? RESERVA.find(m => m.tag === tag))?.camiseta ?? '#9a9a96'
 const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
@@ -48,16 +49,17 @@ export function pestanaPortales(el: El, d: Datos, a: Acciones): RenderElement[] 
   const va = haySemana ? ritmo(cuotaV, d.ahora) : null
   const desde = `el ${DIAS[new Date(vent.inicio).getDay()] ?? ''} a las ${hora(vent.inicio)}`
 
-  // La barra de arriba, con el botón de la línea del título, que las va pasando (17-dic): la
-  // otra cuenta, si hay dos, o lo de hoy; y la semana pasada
+  // La barra de arriba, con el botón de la línea del título, que las va pasando (17-dic): lo de hoy, con lo que sueles un día como hoy
+  // (1.8.0), la semana pasada y la otra cuenta, si hay dos
   const otra = d.otraCuenta ?? null
   const cual = barraDe(d.ui.barraPortales, !!otra)
   const suya = otra ? deOtraCuenta(otra, d.ahora) : null
   const pasada = semanaPasada(g, vent.inicio)
+  const suele = mediaDelDia(g, hoy, mediaElegida(d.ui.semanaMedia)[2])
   const deArriba: FilaFicha = cual === 'otra' && otra && suya
     ? { etiqueta: otra.nombre || 'La otra', valor: pct0(suya.pct), ...lineal(suya.pct / 100, T.morado, suya.va) }
     : cual === 'pasada' ? { etiqueta: 'Pasada', valor: pasada === null ? '—' : pct0(pasada), ...lineal((pasada ?? 0) / 100, '#8b8b86') }
-      : { etiqueta: 'Hoy', valor: pct(usoHoy), ...lineal((usoHoy ?? 0) / (100 / 7), AMARILLO) }
+      : { etiqueta: 'Hoy', valor: pct(usoHoy), ...conSuele(usoHoy ?? 0, suele) }
   // La ficha: lo de hoy, contra lo que toca al día (la semana entre siete), las 5 horas y la semana, partida en sus días y con lo de
   // hoy en ámbar (17-dic). Al desplegarla, la semana día a día (semana.tsx)
   const abiertoF = d.ui.abiertos.ficha === true

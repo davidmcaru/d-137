@@ -216,6 +216,21 @@ export function apunta(g: CuotaGlobal, pct: number, renueva: string | undefined,
 // el miércoles, el lunes y el martes son los que aún quedan, con lo que tocaría («no se pone lo que debería gastar
 // lunes y martes para acabar el miércoles al 100 %»); hasta entonces eran los de esta semana, de la ventana de antes
 export type DiaSemana = { dia: string; nombre: string; valor: number | null; media: number | null; toca: number | null; hoy: boolean; renueva: boolean }
+// Lo que sueles gastar un día como ese: la media de ese día de la semana en las `semanas` de antes, o null si no hay ninguna. Lo usan la semana
+// día a día y la barra de «Hoy», para que digan lo mismo
+export function mediaDelDia(g: CuotaGlobal, dia: string, semanas: number): number | null {
+  const fecha = new Date(`${dia}T12:00:00`)
+  const primero = Object.keys(g.dias).sort()[0]
+  const previos: number[] = []
+  for (let k = 1; primero && k <= semanas; k += 1) {
+    const dk = diaDe(fecha.getTime() - k * SEMANA)
+    // de ahí para atrás ya no hay datos (con el histórico, `semanas` no tiene fin)
+    if (dk < primero) break
+    if ((g.fuera ?? []).includes(dk) || diaDeOtra(g, dk)) continue
+    previos.push(usoDia(g, dk) ?? 0)
+  }
+  return previos.length ? previos.reduce((s, v) => s + v, 0) / previos.length : null
+}
 const NOMBRES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 export const nombreDia = (dia: string) => NOMBRES[new Date(`${dia}T12:00:00`).getDay()] ?? ''
 // Los siete días de la semana de la cuota, desde el de la renovación
@@ -236,28 +251,17 @@ export function semanaDiaADia(g: CuotaGlobal, cuota: Cuota, ahora: number, seman
   const deLunes = (d: string) => (new Date(`${d}T12:00:00`).getDay() + 6) % 7
   const dias = [...ventana].sort((a, b) => deLunes(a) - deLunes(b))
   const primero = Object.keys(g.dias).sort()[0] ?? hoy
-  return dias.map(d => {
-    const fecha = new Date(`${d}T12:00:00`)
-    const previos: number[] = []
-    for (let k = 1; k <= semanas; k += 1) {
-      const dk = diaDe(fecha.getTime() - k * SEMANA)
-      // de ahí para atrás ya no hay datos (con el histórico, `semanas` no tiene fin)
-      if (dk < primero) break
-      if ((g.fuera ?? []).includes(dk) || diaDeOtra(g, dk)) continue
-      previos.push(usoDia(g, dk) ?? 0)
-    }
-    return {
-      dia: d,
-      nombre: nombreDia(d),
-      // un día que ya ha llegado sin nada apuntado, desde el primero con datos, vale 0, con su barra mínima y su «0,0»
-      // (1-dic); uno apartado, no se sabe
-      valor: d <= hoy ? usoDia(g, d) ?? (d >= primero && !(g.fuera ?? []).includes(d) ? 0 : null) : null,
-      media: previos.length ? previos.reduce((s, v) => s + v, 0) / previos.length : null,
-      toca: d <= hoy ? null : toca,
-      hoy: d === hoy,
-      renueva: cambios.has(d),
-    }
-  })
+  return dias.map(d => ({
+    dia: d,
+    nombre: nombreDia(d),
+    // un día que ya ha llegado sin nada apuntado, desde el primero con datos, vale 0, con su barra mínima y su «0,0»
+    // (1-dic); uno apartado, no se sabe
+    valor: d <= hoy ? usoDia(g, d) ?? (d >= primero && !(g.fuera ?? []).includes(d) ? 0 : null) : null,
+    media: mediaDelDia(g, d, semanas),
+    toca: d <= hoy ? null : toca,
+    hoy: d === hoy,
+    renueva: cambios.has(d),
+  }))
 }
 
 // En cuánto acabó la semana de antes: lo de sus días, y de los dos en que se renovó, solo su parte
@@ -273,10 +277,10 @@ export function deOtraCuenta(o: OtraCuenta, ahora: number): { pct: number; va?: 
   const v = ventanaSemana({ semana: o }, { dias: {}, horas: {} }, ahora)
   return { pct: deEstaSemana(o, v.fin) ?? 0, va: (ahora - v.inicio) / (v.fin - v.inicio) }
 }
-// La barra de arriba de Cuota (17-dic): la otra cuenta, si usas dos; si no, la de hoy; y la que sigue al pulsar su botón: lo de hoy, la semana pasada y la otra cuenta, si la hay
+// La barra de arriba de Cuota (17-dic), y la que sigue al pulsar su botón: lo de hoy, la semana pasada y la otra cuenta, si la hay. Sale en la
+// de hoy (1.8.0; hasta entonces, en la otra cuenta, y si no la usabas salía una barra vacía)
 export type BarraPortales = 'hoy' | 'pasada' | 'otra'
-export const barraDe = (v: unknown, hayOtra: boolean): BarraPortales =>
-  (v === 'hoy' || v === 'pasada' || (v === 'otra' && hayOtra) ? v : hayOtra ? 'otra' : 'hoy')
+export const barraDe = (v: unknown, hayOtra: boolean): BarraPortales => (v === 'pasada' || (v === 'otra' && hayOtra) ? v : 'hoy')
 export const siguienteBarra = (v: unknown, hayOtra: boolean): BarraPortales => {
   const b = barraDe(v, hayOtra)
   return b === 'hoy' ? 'pasada' : b === 'pasada' && hayOtra ? 'otra' : 'hoy'
@@ -335,8 +339,8 @@ export function porSesion(registros: Registro[], fichas: Ficha[], inicio: number
 // de la cuota (de la renovación a la siguiente, puestos de lunes a domingo, como «La semana, día a día»), y con los demás, la
 // media de cada día de la semana. Sin datos (un día que aún no ha llegado), null
 // (`id`: la fila, para su casilla pulsada: entre, finde y hoy, plegado; lun… dom, desplegado; `dias`: cuántos días suma, para
-// que el color sea el de un día; `toca`: lo que te toca gastar en cada hora que falta, en verde, con «Semana»; `renueva`: la
-// hora a la que se renueva la cuota, en la fila de ese día)
+// que el color sea el de un día; `toca`: lo que te toca gastar en cada hora que falta, en verde, con «Semana», y también el de un día: en la
+// semana y el finde, la media de los que faltan; `renueva`: la hora a la que se renueva la cuota, en la fila de ese día)
 export type FilaHoras = {
   id: string; nombre: string; valores: number[] | null; fuerte?: boolean; dias?: number; toca?: (number | null)[]; renueva?: number
 }
@@ -379,9 +383,9 @@ function enLaSemana(s: SemanaCuota, dia: number, hora: number): { dia: string; t
   return { dia: fecha, t: new Date(`${fecha}T${dos(hora)}:00:00`).getTime() }
 }
 // Una fila con «Semana», en esta semana de la cuota: lo de cada hora que ya ha empezado (sumado, en la semana y el finde) y,
-// en las que faltan de un día, la clave de lo que te toca (`claves`); `dias`, los días que ya han empezado. Un día de antes
-// del primero con algo apuntado no cuenta, como en las medias: aún no se apuntaba nada
-type FilaSemana = { valores: number[]; pasada: boolean[]; claves: (string | null)[]; dias: number; alguna: boolean }
+// en las que faltan, las claves de lo que te toca (`claves`: una por cada día que falta; en la semana y el finde, desde la 1.8.0, que plegados
+// salían vacíos); donde ya has gastado algo, ninguna, que manda lo gastado; `dias`, los días que ya han empezado. Un día de antes del primero con algo apuntado no cuenta, como en las medias: aún no se apuntaba nada
+type FilaSemana = { valores: number[]; pasada: boolean[]; claves: string[][]; dias: number; alguna: boolean }
 function filaSemana(g: CuotaGlobal, ahora: number, s: SemanaCuota, id: string): FilaSemana | null {
   const fuera = g.fuera ?? []
   const primero = Object.keys(g.horas).sort()[0]
@@ -390,7 +394,7 @@ function filaSemana(g: CuotaGlobal, ahora: number, s: SemanaCuota, id: string): 
   if (!ws.length) return null
   const valores = ceros()
   const pasada = valores.map(() => false)
-  const claves: (string | null)[] = valores.map(() => null)
+  const claves: string[][] = valores.map(() => [])
   const empezados = new Set<number>()
   for (const dia of ws) {
     for (let h = 0; h < 24; h += 1) {
@@ -400,10 +404,10 @@ function filaSemana(g: CuotaGlobal, ahora: number, s: SemanaCuota, id: string): 
         pasada[h] = true
         empezados.add(dia)
         if (!fuera.includes(x.dia)) valores[h] = (valores[h] ?? 0) + (g.horas[x.dia]?.[h] ?? 0)
-      } else if (ws.length === 1 && x.t < s.fin) claves[h] = `${x.dia}|${h}`
+      } else if (x.t < s.fin) claves[h]?.push(`${x.dia}|${h}`)
     }
   }
-  return { valores, pasada, claves, dias: Math.max(1, empezados.size), alguna: empezados.size > 0 }
+  return { valores, pasada, claves: claves.map((k, h) => ((valores[h] ?? 0) > 0 ? [] : k)), dias: Math.max(1, empezados.size), alguna: empezados.size > 0 }
 }
 
 // Lo que te toca gastar cada hora de aquí a la renovación para llegar al 100 % (1-dic): lo que queda, repartido entre
@@ -490,9 +494,9 @@ export function horasDe(g: CuotaGlobal, ahora: number, abierto: boolean, modo: M
   // con «Semana», lo de esta semana de la cuota y, en las horas que faltan de un día, lo que te toca
   const deSemana = (id: string, nombre: string): FilaHoras => {
     const f = filaSemana(g, ahora, s, id) as FilaSemana
-    const toca = f.claves.map(k => {
-      const v = k ? s.toca?.horas[k] : undefined
-      return typeof v === 'number' && v > 0.005 ? v : null
+    const toca = f.claves.map(ks => {
+      const v = ks.reduce((acc, k) => acc + (s.toca?.horas[k] ?? 0), 0) / Math.max(1, ks.length)
+      return v > 0.005 ? v : null
     })
     return { id, nombre, valores: f.alguna ? f.valores : null, dias: f.dias, ...(toca.some(v => v !== null) ? { toca } : {}) }
   }
@@ -567,11 +571,11 @@ export function detalleHora(g: CuotaGlobal, ahora: number, fila: string, hora: n
     out.dia.semana = suma(f.valores)
     out.hora.semana = f.pasada[hora] ? f.valores[hora] ?? 0 : null
   }
-  const k = f?.claves[hora]
-  const t = k ? s.toca?.horas[k] : undefined
-  if (k && typeof t === 'number') {
-    out.toca = t
-    out.suele = s.toca?.suele[k] ?? 0
+  // (en la semana y el finde, sumado, como lo demás de su tarjeta)
+  const ks = (f?.claves[hora] ?? []).filter(k => typeof s.toca?.horas[k] === 'number')
+  if (ks.length) {
+    out.toca = suma(ks.map(k => s.toca?.horas[k] ?? 0))
+    out.suele = suma(ks.map(k => s.toca?.suele[k] ?? 0))
   }
   return out
 }

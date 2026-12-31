@@ -12,7 +12,6 @@ import {
   insigniaCabe, letra, mini, pct0, plural, respuesta, tarjeta, toque, VERDE,
 } from './comun'
 import { insignia as bola, fijaDe, icono as iconoD, marca, marty, tenue } from './dibujos'
-import { contada } from './graficas'
 import {
   anchoTexto, boton, esc, FUENTE, iconoCaja, incrusta, letraBoton, mezcla, numero, separador, svgPulsable, T, tecla, trazos,
 } from './kit'
@@ -89,7 +88,8 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
   const { pendientes, mandadas, resto } = pendientesDe(d)
   const avisos = avisosDe(d)
   const nDec = pendientes.reduce((s, f) => s + decisionesDe(f).length, 0)
-  const nMandadas = mandadas.length
+  // en preguntas, como las decisiones, y no en sesiones: van en la misma barra
+  const nMandadas = mandadas.reduce((s, f) => s + (d.ui.mandadas[f.id]?.decisiones.length ?? 0), 0)
 
   // Desplegada (28-oct: la distribución 1 de seis), el bloque de 3 × 3: las preguntas que te han hecho todas las
   // sesiones (en total, hoy y esta semana, de lunes a domingo: con la de la cuota, que puede empezar cualquier día,
@@ -119,8 +119,6 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
       { etiqueta: 'Avisos', valor: String(avisos.length), color: T.error }],
   ])
 
-  // las tres barras, a la misma escala: ocho o, si alguna pasa, la que más
-  const tope = Math.max(8, nDec, avisos.length, nMandadas)
   const cabeza = ficha(el, {
     key: 'ficha',
     dibujo: figuraEn(el, fijaDe('pajaro'), 'Paloma mensajera'),
@@ -131,10 +129,12 @@ export function pestanaPajaro(el: El, d: Datos, a: Acciones): RenderElement[] {
     abajo: abiertoF ? bloque : undefined,
     nombre: `${plural(nDec, 'decisión', 'decisiones')} · ${plural(pendientes.length, 'sesión', 'sesiones')}`,
     cols: d.cols,
-    filas: [
-      { etiqueta: 'Decisiones', valor: String(nDec), ...contada(nDec, tope, ESTADOS.espera.hex) },
-      { etiqueta: 'Avisos', valor: String(avisos.length), ...contada(avisos.length, tope, '#d8d8d2') },
-      { etiqueta: 'Mandadas', valor: String(nMandadas), ...contada(nMandadas, tope, VERDE) },
+    // una sola barra (1.8.0), una parte por decisión y por aviso si el panel es ancho: lo que mandas pasa a verde, y lo que está a
+    // cero no sale
+    partes: [
+      { n: nDec, color: ESTADOS.espera.hex, nombre: nDec === 1 ? 'Decisión' : 'Decisiones', cifra: String(nDec) },
+      { n: avisos.length, color: '#d8d8d2', nombre: avisos.length === 1 ? 'Aviso' : 'Avisos', cifra: String(avisos.length) },
+      { n: nMandadas, color: VERDE, nombre: nMandadas === 1 ? 'Mandada' : 'Mandadas', cifra: String(nMandadas) },
     ],
   })
 

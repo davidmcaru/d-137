@@ -11,9 +11,11 @@ en el [README de la raíz](../README.md)):
 
 ## Qué enseña
 
-Cinco pestañas, cada una con su ficha arriba (el dibujo en su marco, la línea grande, el nombre y tres filas con
-su barra). Cuatro estados, con su color y su tiempo: Trabaja (azul), Espera (naranja: te ha preguntado algo),
-Bloqueada (rojo: espera a otra sesión por un archivo) y Parada (gris: sin tarea). Las casillas de las sesiones llevan
+Cinco pestañas, cada una con su ficha arriba: el dibujo en su marco, la línea grande, el nombre y, en Sesión y en Cuota, tres
+filas con su barra o, en Todas, Decisión y Activo, una sola barra con todo (desde la 1.8.0), con una parte de su color por cada
+cosa que hay y, debajo, qué es cada uno, con su cifra; lo que está a cero no sale. En un panel de menos de unos 480 px,
+cada color va en un trozo entero. Cuatro estados, con su color y su tiempo: Trabaja (azul), Espera (naranja: te
+ha preguntado algo), Bloqueada (rojo: espera a otra sesión por un archivo) y Parada (gris: sin tarea). Las casillas de las sesiones llevan
 el borde y el fondo del color de su estado, y se abren pulsando en cualquier parte. Las fichas salen desplegadas de
 entrada, y cada una se pliega con su botón, a la derecha. La sesión de este panel lleva su nombre en cian en
 todas las pestañas, también si la app la reabre con otro id o tras /clear.
@@ -41,8 +43,8 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   «Todo» (nada se borra: el periodo elige qué se ve); plegado, los cinco últimos; desplegado, todo lo de la sesión,
   por días, también lo de antes de reiniciar la app, con su propio scroll: ocho a la vista, que la rueda mueve con el
   ratón encima de la lista, y debajo dónde va y ▲ ▼, con el pie siempre a la vista.
-- **Todas** (todas las sesiones): su ficha (trabajan, esperan y bloqueadas), con tres botones pequeños delante de «N
-  sesiones», como los de Sesión: la cara de Doc escribe en la caja su skill (o lleva a su sesión, si ya hay una), el ✓, la de
+- **Todas** (todas las sesiones): su ficha, con una barra en la que cada sesión es una parte del color de cómo está (en uno estrecho, un trozo por color), y con tres
+  botones pequeños delante de «N sesiones», como los de Sesión: la cara de Doc escribe en la caja su skill (o lleva a su sesión, si ya hay una), el ✓, la de
   cierre de la sesión, y la lista, la de lo pendiente (las tres vienen con el mod, en `skills/`; para poner otras, su nombre y
   su ruta, en `atajos.ts`), con la
   frase entera y sin mandarla; y, desplegada, el bloque de 3 × 3 de Marty con lo de
@@ -56,7 +58,8 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   los manda. El bloqueo, si lo hay, y lo que necesita de ti, por grupos, también los cierres con fallos y las que ya se pueden
   cerrar. Una sesión
   parada no se cierra desde aquí: «Sesión» lleva a ella, para mirar qué hacía y cerrarla a mano.
-- **Decisión** (lo que te toca, de todas las sesiones): su ficha y, desplegada, un bloque de 3 × 3 con las preguntas que
+- **Decisión** (lo que te toca, de todas las sesiones): su ficha (una barra con las decisiones, los avisos y, en verde, las que ya
+  has mandado) y, desplegada, un bloque de 3 × 3 con las preguntas que
   te han hecho todas las sesiones, en total, hoy y esta semana (de lunes a domingo), cada una una vez aunque se vuelva a
   mandar; cómo contestas (con la recomendada, desde el panel o con lo tuyo, «Otra»), sacado de tu siguiente mensaje
   («todo lo recomendado», «1a 2b», «2: lo mío»); y lo de ahora: lo que te toca, las sesiones que te esperan y los avisos.
@@ -64,14 +67,16 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   en verde y «Otra» para escribir la tuya; el resumen y «Mandar a…», que manda la respuesta a su sesión; «Mandar todo» y
   «Copiar todo»; lo ya mandado, atenuado y con su tick hasta que esa sesión se pone a trabajar con la respuesta; y los
   avisos (lo que acabó bien o mal en segundo plano y las sesiones que llevan más de una hora paradas), con «Visto».
-- **Activo** (lo que sigue en marcha): su ficha y, desplegada, el bloque de 3 × 3 de Marty, pero de los subagentes de
+- **Activo** (lo que sigue en marcha): su ficha (una barra con una parte por cada cosa y, debajo, cuántas hay de cada tipo y lo que
+  lleva la que más) y, desplegada, el bloque de 3 × 3 de Marty, pero de los subagentes de
   todas las sesiones: lo que han tardado, lo que han costado (su parte del coste de su sesión, por lo que pesan) y sus
   tokens, en total, el que más y de media por agente, y los que acabaron mal, en rojo. Debajo, los servidores, comandos y
   agentes de todas las sesiones, activos o acabados, con su última línea y su avance, un bloque por sesión: `>_` abre una
   terminal que sigue su salida, ■ lo para (con una segunda pulsación; también lo de otra sesión, a la que se lo pide, si
   lleva esta versión del mod), ⧉ copia la dirección de un servidor y «Limpiar» quita los acabados.
-- **Cuota** (la cuota y el día): una barra que cambia el botón del título (lo de hoy, la semana pasada y, si usas dos cuentas de Claude en
-  el PC, la otra, que es la que sale de entrada), las 5 horas y la semana, partida en sus siete días y con lo de hoy en ámbar; la marca
+- **Cuota** (la cuota y el día): una barra que cambia el botón del título: lo de hoy, que es la que sale (hasta la 1.7.2, la otra cuenta),
+  con una raya azul en lo que sueles gastar un día como hoy, la misma media que esté elegida en la semana día a día; la semana pasada; y, si usas
+  dos cuentas de Claude en el PC, la otra. Debajo, las 5 horas y la semana, partida en sus siete días y con lo de hoy en ámbar; la marca
   blanca dice por dónde va el tiempo de cada cuota, y el título, si te sobra o te falta para el ritmo de la semana. Desplegada, la semana
   día a día (`hooks/semana.tsx`), en cuatro vistas que pasa el botón de su esquina: de pie y tumbada, de lunes a domingo, con una raya a
   trazos donde se renueva y tu media de cada día en ámbar, la histórica, la del año o la del mes, según sus tres botones, con su cifra
@@ -86,7 +91,8 @@ todas las pestañas, también si la app la reabre con otro id o tras /clear.
   último año o del último mes; desplegado, cada día (en las medias, los días sin nada cuentan como cero; hoy, con los
   tres primeros, la media de ese día). Con «Semana», una raya donde se renueva la cuota y, en verde, lo que te toca
   gastar cada hora de aquí a esa raya para llegar al 100 %, según tu costumbre de las últimas 12 semanas y sin pasar
-  de tu máximo en una hora, y debajo, cómo acabarías a tu ritmo. A la derecha, lo del día entero, y una casilla
+  de tu máximo en una hora (plegado, en la semana y el finde, el de un día: la media de los que faltan; y donde ya has
+  gastado algo a esa hora, manda lo gastado), y debajo, cómo acabarías a tu ritmo. A la derecha, lo del día entero, y una casilla
   pulsada abre su tarjeta, con esa hora y el día entero en semana, mes, año e histórico (en una hora que aún no ha
   llegado, lo que te toca y, con una raya azul, lo que sueles gastar a esa hora), que otra casilla cambia por la suya,
   que se recorre con las flechas (izquierda y derecha, la hora; arriba y abajo, el día, dando la vuelta) y que se quita
@@ -129,6 +135,13 @@ defecto.
   baja el informe entero, en A4 vertical, en blanco, con todos los meses desplegados y sin partir ninguno en dos páginas si
   cabe en una: lo saca Chrome, o Edge, sin ventana, al hacer el informe, y va dentro de la página; sin ninguno de los
   dos, el botón abre la ventana de imprimir del navegador, que también guarda en PDF.
+- `/resumen` (desde la 1.8.0) hace el resumen de un trimestre o de un año y lo abre: una página
+  (`d-137/resumen-otono-2026.html`) con seis historias que pasan solas y, con «En A4», un documento de tres hojas, en claro o en
+  oscuro, con «Guardar en PDF». Pregunta de cuándo, si hay más de uno, y con qué aspecto: El panel, como los paneles, o La
+  consola, como una terminal. Encima de esa pregunta se ve cómo queda con cada uno y, al pulsar uno, entero, con todas sus historias y
+  sus hojas, de muestra. Pulsar, solo en la app de escritorio: en el móvil y en VS Code se ven sin más, y en la terminal queda lo que
+  se dice de cada uno. Lo que se le escriba detrás ya no lo pregunta: `/resumen otoño consola`, `/resumen 2026`. Sale cuando se pide,
+  nunca solo.
 
 ## Cómo funciona
 
@@ -159,17 +172,27 @@ defecto.
   transcripción. Los archivos, sin git: los que escribe o te manda, y los que crean, cambian, mueven o borran sus
   órdenes en las carpetas que nombran (lo cambiado en cada una mientras corría la suya; una en segundo plano, hasta que
   acaba), cada uno una vez; lo de `~/.claude` no cuenta.
-- **El histórico** (`d-137/historico/<id>.json`, `hooks/historico.ts`): lo de cada sesión, día a día y sin caducar,
-  aunque se borre: lo que cuesta, lo que pesa, sus tokens, lo trabajado, sus ratos más largos y sus archivos, además de
-  cuándo empezó y cuándo se la vio por última vez. Cada sesión guarda lo suyo cada dos minutos y al acabar cada turno, y
-  lo que falta lo lee, poco a poco y mientras no trabaja, la que lleva la cuota: las sesiones de antes de instalar el mod
-  (sus transcripciones, de las que saca su nombre), las que se cerraron con algo sin guardar y las ya borradas, de las
-  que solo queda su registro. Una sesión que sigue de otra ya trae lo de aquella (también su coste, que Claude Code
-  arrastra), así que aquella no cuenta aparte, salvo los días de después, si de ella salió otra y siguió trabajando. Los
-  archivos se cuentan otra vez al abrir la sesión o recargar el mod, y suelen salir menos (los que ya no están): los
-  guardados se quedan, y se les suman los de después. El coste de cada día es su parte del de la sesión, por lo que pesa, y
-  no lo apuntado por días, que solo recuerda nueve. Las que no llegaron a tener el mod no tienen coste: se estima de lo que
-  pesa lo suyo, a lo que vale en las demás, y lleva «≈». La ficha de Todas y el informe suman de aquí.
+- **El histórico** (`d-137/historico/<id>.json`, `hooks/historico.ts`): lo de cada sesión, día a día y sin caducar, aunque
+  se borre: lo que cuesta, lo que pesa, sus tokens, lo trabajado, sus ratos más largos y sus archivos, además de cuándo
+  empezó y cuándo se la vio por última vez. Cada sesión guarda lo suyo cada dos minutos y al acabar cada turno, y lo que
+  falta lo lee, poco a poco y mientras no trabaja, la que lleva la cuota: las sesiones de antes de instalar el mod (sus
+  transcripciones, de las que saca su nombre), las que se cerraron con algo sin guardar y las ya borradas, de las que solo
+  queda su registro. Una sesión que sigue de otra ya trae lo de aquella (también su coste, que Claude Code arrastra), así
+  que aquella no cuenta aparte, salvo los días de después, si de ella salió otra y siguió trabajando; y si salieron dos,
+  lo de aquella cuenta una sola vez. Los archivos se cuentan otra vez al abrir la sesión o recargar el mod, y suelen salir
+  menos (los que ya no están): los guardados se quedan, y se les suman los de después. El coste de cada día es su parte
+  del de la sesión, por lo que pesa, y no lo apuntado por días, que solo recuerda nueve. Las que no llegaron a tener el
+  mod no tienen coste: se estima de lo que pesa lo suyo, a lo que vale en las demás, y lleva «≈». La ficha de Todas y el
+  informe suman de aquí.
+- **El resumen** (`/resumen`): las cifras, `hooks/resumen.ts`, salen de lo que ya guarda el mod (el histórico, los registros, los
+  personajes y lo entregado), sin leer ninguna conversación. La página, `hooks/resumen-pagina.ts`, junta las piezas de
+  `recursos/resumen` (lo común, el aspecto elegido y sus letras) en un solo archivo de unos 0,3 MB, que se abre sin internet. Un
+  trimestre lleva el nombre de su estación, y lo que no tiene datos no sale: los personajes, las preguntas y los archivos, por
+  ejemplo, solo los hay desde que se instaló el mod.
+- **Lo que se ve al preguntar el aspecto** (`hooks/resumen-muestra.tsx`): imágenes que van con el mod, en `recursos/resumen/muestras`,
+  con datos inventados. La app dibuja una sola vez lo de encima de una pregunta, y no lo cambia mientras sigue abierta: al pulsar una
+  imagen, el mod retira la pregunta y la repite, ya con esa entera. Y con ella abierta, el panel deja de redibujarse cada segundo, porque
+  cada dibujo nuevo le cambia los botones por debajo. Las preguntas de Claude no las toca.
 - **Lo hecho, sin caducar** (`d-137/hecho/<id>.json`): lo que acabó cada sesión, con su hora, su personaje y su rótulo,
   para «Lo hecho» por mes, por año y todo, que el registro solo recuerda nueve días. Lo pasa del registro, cada medio
   minuto, solo la sesión que lleva la cuota, y «Lo hecho» junta el registro y esto, cada cosa una vez.
@@ -341,6 +364,11 @@ defecto.
 `hooks/register.tsx` engancha los eventos y guarda lo de la vista (la pestaña, lo desplegado, lo pulsado).
 
 ## Para cambiarlo
+
+- **Los aspectos del resumen**, en `recursos/resumen`: cada uno es un `.css` y un `.js` (`panel` y `consola`), que dibujan lo mismo a su
+  manera; lo que cuentan los dos está en `sencillo.js`, y las cuentas y las frases, en `comun.js`. Otro se añade igual, con su línea en
+  `ASPECTOS` (`hooks/resumen-pagina.ts`) y sus imágenes en `muestras`, apuntadas en `muestras.json`: si a alguno le faltan, pregunta
+  sin enseñar ninguno.
 
 - **Las skills de Doc, Cierre y Pendientes**, los tres botones de la ficha de Todas: si tienes las tuyas, su nombre y su ruta, en
   `hooks/atajos.ts`. Después, `/reload-plugins` en cada sesión. La de Doc es la que hace maestra a una sesión: el mod la busca por

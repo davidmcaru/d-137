@@ -10,7 +10,6 @@ import {
 } from './comun'
 import { anchoEtiqueta, boton, chip, etiqueta, filtro, mezcla, separador, T } from './kit'
 import { fijaDe } from './dibujos'
-import { contada } from './graficas'
 
 export type Tipo = 'servidor' | 'comando' | 'agente'
 export const TIPOS: Record<Tipo, { nombre: string; glifo: string; icono: string; texto: string; hex: string }> = {
@@ -18,6 +17,7 @@ export const TIPOS: Record<Tipo, { nombre: string; glifo: string; icono: string;
   comando: { nombre: 'Comando', glifo: '>_', icono: 'terminal', texto: 'warning', hex: '#e6bd55' },
   agente: { nombre: 'Agente', glifo: '✦', icono: 'agente', texto: 'autoAccept', hex: '#b39ddb' },
 }
+const CUANTOS: Record<Tipo, [string, string]> = { servidor: ['servidor', 'servidores'], comando: ['comando', 'comandos'], agente: ['agente', 'agentes'] }
 // Un servidor se reconoce por su orden o por lo que escribe (una dirección local); lo demás que corre es un comando
 export function tipoDe(t: Tarea): Tipo {
   if (t.tipo === 'agente') return 'agente'
@@ -65,7 +65,6 @@ export function pestanaGenio(el: El, d: Datos, a: Acciones): RenderElement[] {
     const ms = Math.max(...l.map(x => d.ahora - x.t.desde))
     return duracion(ms)
   }
-  const total = Math.max(1, activas.length)
   const titular: [string, string] = mal
     ? [mal === 1 ? '1 falló' : `${mal} fallaron`, ESTADOS.bloqueada.texto]
     : activas.length ? [`${activas.length} en marcha`, ESTADOS.trabaja.texto] : ['nada en marcha', 'inactive']
@@ -115,12 +114,16 @@ export function pestanaGenio(el: El, d: Datos, a: Acciones): RenderElement[] {
       }
     } : undefined,
     plegable: { clave: 'fichaGenio', abierto: abiertoF, a },
-    nombre: activas.length ? `${activas.length} en marcha` : 'Nada en segundo plano',
+    // (con algo en marcha, nada: cuántas son ya lo dice el título, salvo si alguna falló)
+    nombre: activas.length ? (mal ? `${activas.length} en marcha` : '') : 'Nada en segundo plano',
     cols: d.cols,
     abajo: abiertoF ? bloque : undefined,
-    filas: (['servidor', 'comando', 'agente'] as Tipo[]).map(tp => ({
-      etiqueta: TIPOS[tp].nombre, valor: masLarga(tp), ...contada(porTipo(tp).length, total, TIPOS[tp].hex),
-    })),
+    // una sola barra, con una parte por cada cosa si el panel es ancho (1.8.0), y debajo cuántas hay de cada tipo y lo que lleva la que
+    // más: antes, la barra contaba cuántas y la cifra decía el tiempo, y sin comandos quedaba una vacía
+    partes: (['servidor', 'comando', 'agente'] as Tipo[]).map(tp => {
+      const n = porTipo(tp).length
+      return { n, color: TIPOS[tp].hex, nombre: `${n} ${CUANTOS[tp][n === 1 ? 0 : 1]}`, cifra: masLarga(tp) }
+    }),
   })
 
   // Lo activo o lo acabado, y los tipos para filtrar
